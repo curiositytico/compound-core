@@ -27,17 +27,20 @@ Use this skill during **Stage 1 (Frame)** to align human and AI mental models be
      - For **individual complex artifacts**, add `detail: { "what": "...", "why": "...", "how": "..." }` so clicking the card opens an anchored deep-dive popover (`What It Does` · `Why It Works` · `How To Use`).
    - `questions` (`?` open design decisions with clean IDs like `q1`, `q2` and `context`, `extended`, `recommendation`, `why`)
    - `keystones` (`!` critical invariants with clean IDs like `k1`, `k2` and `summary`, `why`, `breaks`)
+   - `history` (`H` calm decision audit trail records: `id`, `ep`, `title`, `version`, `date`, `reviewer`, `decision`, `fix`, optional `diffHref`) — promote applied human decisions & fixes here so future agents and humans always know *why* a choice was made.
+   - **Self-Explanatory Prose Rule:** Never leak opaque internal chat IDs like `(Q1)` or `(Q2)` into map text; use plain domain terms linked to glossary chips (e.g., `[[frozen-seam|Frozen Interface Seam]]`).
    - Inline `[[glossary-id|Label]]` chips for domain concepts
 2. Compile into a self-contained offline HTML map via `compound-core/engine/render_map.py` (or `.agents/core-tools/engine/render_map.py`):
    ```bash
    python3 .agents/core-tools/engine/render_map.py --data docs/specs/NNN.map.json --out docs/specs/NNN.map.html
    ```
-3. Present the map and stop to collect the user's exported feedback before mutating production files.
+3. Present the map (optionally launching `just maps` for live Git auto-save) and stop to collect feedback before mutating production files.
 
-## 3. Ingesting Exported Human Feedback & Multi-Round Rollover
+## 3. Ingesting Feedback & Zero-Copy-Paste Git State (`docs/alignment/`)
 
-When the human pastes back their `Overall Feedback` export:
-- Lock every `ACCEPTED REC` and `CUSTOM OVERRIDE` decision into `docs/specs/NNN.md`.
+Feedback arrives either via pasted Markdown OR automatically saved into **`docs/alignment/<mapId>.state.json`** (and `docs/alignment/aggregated-feedback.md`) when reviewing via `just maps`:
+- Read `git diff docs/alignment/` (or the pasted export) directly — zero copy-paste required when `just maps` is active.
+- Lock every `ACCEPTED REC` and `CUSTOM OVERRIDE` decision into `docs/specs/NNN.md`, and promote completed decisions/fixes into `"history"` (`H`) records with reviewer name, date, and version tag.
 - Incorporate `👍 Likes` as explicit design constraints to preserve.
 - Resolve every pinned comment and annotated shape before starting Stage 3 (Produce).
 - **If regenerating the visual map for Round N+1:** Increment `"round": N + 1` and populate `"changelog": ["..."]` in `docs/specs/NNN.map.json` before re-running `just render-map`. The engine automatically carries forward locked decisions, reviewed keystones, likes, and cumulative telemetry while auto-archiving prior-round pins and shapes off the canvas.

@@ -1,0 +1,35 @@
+{
+  "version": "2.2-mlp",
+  "round": 1,
+  "activeRevKey": "1:d93f08b8",
+  "changelogDismissedFor": null,
+  "archivedRounds": [],
+  "epIdx": 3,
+  "zoomId": null,
+  "decisions": {
+    "q1": {
+      "mode": "accepted",
+      "text": "Approve change set after inspecting modified diff hunks and confirming Tier-1 tests cover the new behavior."
+    }
+  },
+  "reviewedKeystones": {
+    "k1": {
+      "reviewed": true,
+      "note": ""
+    }
+  },
+  "likes": {},
+  "comments": [],
+  "nextCommentId": 1,
+  "sketchesByView": {},
+  "nextSketchId": 1,
+  "overallFeedbackMd": "### General Thoughts\n- \n\n### Risks / Gaps / Tweaks\n- \n\n### Deep Dives Requested\n- ",
+  "telemetry": {
+    "sessionStartedAt": 1797894789000,
+    "dwellMsByView": {},
+    "visitCountsByView": {},
+    "events": []
+  },
+  "lastSavedBy": "Maintainer",
+  "lastSavedAt": "2026-12-21T17:13:09Z"
+}

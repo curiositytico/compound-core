@@ -42,6 +42,10 @@ arch-map out="docs/architecture.html":
 review-map range="HEAD~1..HEAD" out="docs/reviews/latest.review.html":
     python3 scripts/build_diff_map.py --repo . --core . --range "{{range}}" --out "{{out}}"
 
+# Start Live Git Alignment Server (zero copy-paste auto-save to docs/alignment/ + live cross-map roll-up)
+maps port="4173" open_path="compound-core/docs/architecture.html":
+    python3 scripts/map_server.py --root .. --port "{{port}}" --open "{{open_path}}"
+
 # Day-0 bootstrap a new spoke repository pinned to this compound-core
 bootstrap target_dir project_name:
     python3 scripts/bootstrap_project.py --core . --target "{{target_dir}}" --name "{{project_name}}"

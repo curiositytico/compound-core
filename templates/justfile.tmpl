@@ -32,6 +32,10 @@ review-map range="HEAD~1..HEAD" out="docs/reviews/latest.review.html":
 render-map data out:
     python3 .agents/core-tools/engine/render_map.py --data "{{data}}" --out "{{out}}"
 
+# Start Live Git Alignment Server (auto-saves review state into docs/alignment/ + live cross-map pending roll-up)
+maps port="4173" open_path="docs/architecture.html":
+    python3 .agents/core-tools/scripts/map_server.py --root . --port "{{port}}" --open "{{open_path}}"
+
 # Sync pinned universal skills & tools from compound-core (Q1 default)
 sync-core:
     python3 .agents/core-tools/scripts/sync_core.py --repo . sync

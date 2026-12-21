@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Compile a Feynman Alignment Map JSON payload into a self-contained HTML artifact.
 
+Option D Build-Time Hydration:
+  - Auto-embeds committed `docs/alignment/<mapId>.state.json` if present so
+    offline `file://` opens reflect saved Git state cleanly.
+  - Auto-computes a build-time `staticTreeStatus` snapshot from linked sibling
+    maps so cross-map pending badges render even without `just maps` running.
+
 Zero third-party dependencies (Python 3 stdlib only).
 """
 
@@ -9,10 +15,12 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import re
 import sys
 from pathlib import Path
 
 PLACEHOLDER = "/*__FEYNMAN_PAYLOAD__*/ null"
+PAYLOAD_RE = re.compile(r"const INJECTED_PAYLOAD = (\{.*?\});\s*\n", re.DOTALL)
 
 
 def load_json(path: Path) -> dict:
@@ -29,6 +37,81 @@ def validate_map_data(map_data: dict) -> None:
         raise SystemExit(f"✗ Map JSON missing required keys: {', '.join(missing)}")
     if not isinstance(map_data["episodes"], list) or len(map_data["episodes"]) == 0:
         raise SystemExit("✗ Map JSON 'episodes' must be a non-empty list.")
+
+
+def find_repo_root(start: Path) -> Path:
+    cur = start.resolve()
+    while True:
+        if (cur / ".git").exists() or (cur / "justfile").exists():
+            return cur
+        if cur.parent == cur:
+            return start.resolve()
+        cur = cur.parent
+
+
+def load_saved_state(repo_root: Path, map_id: str) -> dict | None:
+    safe_id = re.sub(r"[^a-zA-Z0-9._-]+", "-", map_id).strip("-") or "map"
+    st_file = repo_root / "docs" / "alignment" / f"{safe_id}.state.json"
+    if st_file.exists():
+        try:
+            return json.loads(st_file.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            return None
+    return None
+
+
+def compute_static_tree_status(map_data: dict, out_path: Path) -> list[dict]:
+    areas: list[dict] = []
+    out_dir = out_path.resolve().parent
+    seen_hrefs: set[str] = set()
+    linked_pairs: list[tuple[str, str]] = []
+
+    for lm in map_data.get("linkedMaps") or []:
+        h = (lm.get("href") or "").split("?")[0].strip()
+        if h and h not in seen_hrefs:
+            seen_hrefs.add(h)
+            linked_pairs.append((lm.get("label") or h, h))
+    for v in (map_data.get("views") or {}).values():
+        for c in v.get("cards") or []:
+            h = (c.get("href") or "").split("?")[0].strip()
+            if h and h not in seen_hrefs:
+                seen_hrefs.add(h)
+                linked_pairs.append((c.get("title") or h, h))
+
+    for label, href in linked_pairs:
+        child_html = (out_dir / href).resolve()
+        if not child_html.exists() or child_html.suffix.lower() != ".html":
+            continue
+        try:
+            m = PAYLOAD_RE.search(child_html.read_text(encoding="utf-8", errors="replace"))
+            if not m:
+                continue
+            child_data = json.loads(m.group(1).replace("<\\/", "</")).get("mapData") or {}
+        except Exception:  # noqa: BLE001
+            continue
+        child_id = str(child_data.get("mapId") or child_html.stem)
+        child_repo = find_repo_root(child_html.parent)
+        st = load_saved_state(child_repo, child_id) or {}
+        qs = child_data.get("questions") or {}
+        ks = child_data.get("keystones") or {}
+        decs = st.get("decisions") or {}
+        rks = st.get("reviewedKeystones") or {}
+        pq = [qid for qid in qs if qid not in decs]
+        pk = [kid for kid in ks if kid not in rks]
+        areas.append({
+            "mapId": child_id,
+            "label": child_data.get("rootLabel") or label,
+            "href": href,
+            "isCurrent": False,
+            "totalQ": len(qs),
+            "pendingQ": len(pq),
+            "nextQ": pq[0] if pq else None,
+            "totalK": len(ks),
+            "pendingK": len(pk),
+            "nextK": pk[0] if pk else None,
+            "historyCount": len(child_data.get("history") or {}),
+        })
+    return areas
 
 
 def render_map(
@@ -51,8 +134,16 @@ def render_map(
     if isinstance(map_data.get("glossary"), dict):
         glossary.update(map_data["glossary"])
 
-    payload = {"glossary": glossary, "mapData": map_data}
-    # Escape closing script tags safely for inline HTML embedding
+    repo_root = find_repo_root(out_path.parent)
+    hydrated_state = load_saved_state(repo_root, str(map_data["mapId"]))
+    static_tree = compute_static_tree_status(map_data, out_path)
+
+    payload = {
+        "glossary": glossary,
+        "mapData": map_data,
+        "hydratedState": hydrated_state,
+        "staticTreeStatus": static_tree,
+    }
     serialized = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
 
     template = template_path.read_text(encoding="utf-8")

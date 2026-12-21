@@ -496,24 +496,30 @@
     }
 
     function computeBackHref(targetHref) {
-      const curPath = window.location.pathname || '';
-      const curFile = curPath.split('/').pop() || (MAP_DATA.mapFile || 'index.html').split('/').pop();
-      const targetParts = String(targetHref || '').split('?')[0].split('/').filter(Boolean);
-      const depthDown = targetParts.filter(p => p !== '.' && p !== '..').length - 1;
-      const depthUp = targetParts.filter(p => p === '..').length;
-      if (depthDown > 0 && depthUp === 0) return `${'../'.repeat(depthDown)}${curFile}`;
-      if (depthUp > 0 && curPath) {
-        const curSegs = curPath.split('/').filter(Boolean);
-        if (curSegs.length > depthUp) return curSegs.slice(curSegs.length - depthUp - 1).join('/');
+      if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+        return window.location.pathname;
       }
-      return curFile;
+      try {
+        const curUrl = new URL(window.location.href);
+        const tgtUrl = new URL(targetHref, curUrl);
+        const fromSegs = tgtUrl.pathname.split('/').filter(Boolean).slice(0, -1);
+        const toSegs = curUrl.pathname.split('/').filter(Boolean);
+        let common = 0;
+        while (common < fromSegs.length && common < toSegs.length - 1 && fromSegs[common] === toSegs[common]) common++;
+        const up = Array(fromSegs.length - common).fill('..');
+        const down = toSegs.slice(common);
+        return [...up, ...down].join('/') || toSegs[toSegs.length - 1] || 'index.html';
+      } catch {
+        return (window.location.pathname || '').split('/').pop() || 'index.html';
+      }
     }
 
-    function navigateToLinkedMap(href, newTab) {
+    function navigateToLinkedMap(href, newTab, extraQuery) {
       if (!isSafeRelativeHtmlHref(href)) return;
       const backHref = computeBackHref(href);
       const sep = href.includes('?') ? '&' : '?';
-      const fullUrl = `${href}${sep}from=${encodeURIComponent(backHref)}&fromLabel=${encodeURIComponent(MAP_DATA.rootLabel || MAP_DATA.title || 'Previous Map')}`;
+      const extra = extraQuery ? `&${extraQuery}` : '';
+      const fullUrl = `${href}${sep}from=${encodeURIComponent(backHref)}&fromLabel=${encodeURIComponent(MAP_DATA.rootLabel || MAP_DATA.title || 'Previous Map')}${extra}`;
       trackEvent('linked_map_open', href, { newTab: Boolean(newTab) });
       if (newTab) window.open(fullUrl, '_blank', 'noopener');
       else window.location.href = fullUrl;
@@ -527,6 +533,10 @@
         if (f && isSafeRelativeHtmlHref(f)) return { href: f, label: lbl || 'Previous Map' };
       } catch {}
       return null;
+    })();
+
+    const INITIAL_FOCUS = (() => {
+      try { return new URLSearchParams(window.location.search).get('focus'); } catch { return null; }
     })();
 
     function renderRichText(raw) {
@@ -568,67 +578,66 @@
       };
     }
 
+    function normalizePersistedState(p) {
+      if (!p || p.version !== '2.2-mlp') return buildSeedState();
+      p.archivedRounds = Array.isArray(p.archivedRounds) ? p.archivedRounds : [];
+      const validQ = MAP_DATA.questions || {};
+      const validK = new Set(Object.keys(MAP_DATA.keystones || {}));
+
+      p.decisions = Object.fromEntries(
+        Object.entries(p.decisions || {}).filter(([qid, dec]) => {
+          if (!validQ[qid]) return false;
+          if (dec && dec.qText && dec.qText !== validQ[qid].question) return false;
+          return true;
+        })
+      );
+      p.reviewedKeystones = Object.fromEntries(
+        Object.entries(p.reviewedKeystones || {}).filter(([k]) => validK.has(k))
+      );
+
+      const prevRev = p.activeRevKey || `${p.round || 1}:`;
+      if (prevRev !== MAP_REV_KEY) {
+        const prevShapes = Object.entries(p.sketchesByView || {}).flatMap(([vk, arr]) => arr.map(s => ({ vk, ...s })));
+        const prevNotes = (p.overallFeedbackMd && p.overallFeedbackMd.trim() !== DEFAULT_OVERALL_MD.trim())
+          ? p.overallFeedbackMd.trim() : '';
+        if ((p.comments && p.comments.length) || prevShapes.length || prevNotes) {
+          p.archivedRounds.push({
+            round: p.round || 1,
+            revKey: prevRev,
+            archivedAt: new Date().toISOString(),
+            comments: p.comments || [],
+            sketches: prevShapes,
+            overallFeedbackMd: prevNotes
+          });
+        }
+        p.comments = [];
+        p.sketchesByView = {};
+        p.overallFeedbackMd = DEFAULT_OVERALL_MD;
+        p.round = MAP_DATA.round ? MAP_ROUND : ((p.round || 1) + 1);
+        p.activeRevKey = MAP_REV_KEY;
+        p.changelogDismissedFor = null;
+        p.telemetry = p.telemetry || { sessionStartedAt: Date.now(), dwellMsByView: {}, visitCountsByView: {}, events: [] };
+        p.telemetry.events.push({
+          ts: new Date().toISOString(),
+          relSec: Number(((Date.now() - p.telemetry.sessionStartedAt) / 1000).toFixed(1)),
+          type: 'round_rollover',
+          view: 'L0_e0',
+          target: MAP_REV_KEY,
+          meta: { from: prevRev, archivedCount: p.archivedRounds.length }
+        });
+      }
+
+      if (p.zoomId && !(MAP_DATA.views && MAP_DATA.views[p.zoomId])) p.zoomId = null;
+      if (typeof p.epIdx !== 'number' || p.epIdx < 0 || p.epIdx >= MAP_DATA.episodes.length) p.epIdx = 0;
+      return p;
+    }
+
     function loadPersistedState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const p = JSON.parse(raw);
-          if (p && p.version === '2.2-mlp') {
-            p.archivedRounds = Array.isArray(p.archivedRounds) ? p.archivedRounds : [];
-            const validQ = MAP_DATA.questions || {};
-            const validK = new Set(Object.keys(MAP_DATA.keystones || {}));
-
-            // Carry forward decisions only when ID still exists AND question text wasn't rewritten
-            p.decisions = Object.fromEntries(
-              Object.entries(p.decisions || {}).filter(([qid, dec]) => {
-                if (!validQ[qid]) return false;
-                if (dec && dec.qText && dec.qText !== validQ[qid].question) return false;
-                return true;
-              })
-            );
-            p.reviewedKeystones = Object.fromEntries(
-              Object.entries(p.reviewedKeystones || {}).filter(([k]) => validK.has(k))
-            );
-
-            // Detect Round / Revision Rollover -> auto-archive prior round pins, shapes & overall notes!
-            const prevRev = p.activeRevKey || `${p.round || 1}:`;
-            if (prevRev !== MAP_REV_KEY) {
-              const prevShapes = Object.entries(p.sketchesByView || {}).flatMap(([vk, arr]) => arr.map(s => ({ vk, ...s })));
-              const prevNotes = (p.overallFeedbackMd && p.overallFeedbackMd.trim() !== DEFAULT_OVERALL_MD.trim())
-                ? p.overallFeedbackMd.trim() : '';
-              if ((p.comments && p.comments.length) || prevShapes.length || prevNotes) {
-                p.archivedRounds.push({
-                  round: p.round || 1,
-                  revKey: prevRev,
-                  archivedAt: new Date().toISOString(),
-                  comments: p.comments || [],
-                  sketches: prevShapes,
-                  overallFeedbackMd: prevNotes
-                });
-              }
-              p.comments = [];
-              p.sketchesByView = {};
-              p.overallFeedbackMd = DEFAULT_OVERALL_MD;
-              p.round = MAP_DATA.round ? MAP_ROUND : ((p.round || 1) + 1);
-              p.activeRevKey = MAP_REV_KEY;
-              p.changelogDismissedFor = null;
-              p.telemetry = p.telemetry || { sessionStartedAt: Date.now(), dwellMsByView: {}, visitCountsByView: {}, events: [] };
-              p.telemetry.events.push({
-                ts: new Date().toISOString(),
-                relSec: Number(((Date.now() - p.telemetry.sessionStartedAt) / 1000).toFixed(1)),
-                type: 'round_rollover',
-                view: 'L0_e0',
-                target: MAP_REV_KEY,
-                meta: { from: prevRev, archivedCount: p.archivedRounds.length }
-              });
-            }
-
-            if (p.zoomId && !(MAP_DATA.views && MAP_DATA.views[p.zoomId])) p.zoomId = null;
-            if (typeof p.epIdx !== 'number' || p.epIdx < 0 || p.epIdx >= MAP_DATA.episodes.length) p.epIdx = 0;
-            return p;
-          }
-        }
+        if (raw) return normalizePersistedState(JSON.parse(raw));
       } catch {}
+      if (PAYLOAD.hydratedState) return normalizePersistedState(JSON.parse(JSON.stringify(PAYLOAD.hydratedState)));
       return buildSeedState();
     }
 
@@ -637,19 +646,84 @@
       lastAnimDir: 'none', toolMode: 'explore', shapeTool: 'rect',
       inkColor: 'var(--warning)', inkName: 'Amber', popoverStack: [],
       motionToken: 0, pendingSelection: null, viewEnteredAt: Date.now(),
-      activeViewKeyForDwell: null
+      activeViewKeyForDwell: null,
+      liveSync: false, reviewer: '', treeAreas: Array.isArray(PAYLOAD.staticTreeStatus) ? PAYLOAD.staticTreeStatus : [],
+      syncTimer: null
     };
 
     function currentViewKey() { return persisted.zoomId ? persisted.zoomId : `L0_e${persisted.epIdx}`; }
+
+    function syncStateToGitServer() {
+      if (!runtime.liveSync) return;
+      clearTimeout(runtime.syncTimer);
+      runtime.syncTimer = setTimeout(async () => {
+        try {
+          const res = await fetch('/api/state', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mapId: MAP_DATA.mapId, mapPath: window.location.pathname, state: persisted })
+          });
+          if (res.ok) {
+            const pill = document.getElementById('save-pill');
+            if (pill) pill.textContent = `● Git synced (${runtime.reviewer})`;
+            refreshLiveTreeStatus();
+          }
+        } catch {}
+      }, 260);
+    }
+
+    async function refreshLiveTreeStatus() {
+      if (!runtime.liveSync) return;
+      try {
+        const res = await fetch(`/api/tree-status?mapPath=${encodeURIComponent(window.location.pathname)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.ok && Array.isArray(data.areas)) {
+          runtime.treeAreas = data.areas.filter(a => !a.isCurrent);
+          renderAlignmentBar();
+        }
+      } catch {}
+    }
+
+    async function initLiveGitSyncIfAvailable() {
+      if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
+      try {
+        const infoRes = await fetch('/api/info');
+        if (!infoRes.ok) return;
+        const info = await infoRes.json();
+        if (!info || !info.ok) return;
+        runtime.liveSync = true;
+        runtime.reviewer = info.reviewer || 'Reviewer';
+        const pill = document.getElementById('save-pill');
+        if (pill) pill.textContent = `● Git Live Sync (${runtime.reviewer})`;
+
+        // Hydrate from repo docs/alignment/<mapId>.state.json if newer or present
+        const stRes = await fetch(`/api/state?mapId=${encodeURIComponent(MAP_DATA.mapId)}&mapPath=${encodeURIComponent(window.location.pathname)}`);
+        if (stRes.ok) {
+          const stData = await stRes.json();
+          if (stData && stData.found && stData.state) {
+            persisted = normalizePersistedState(stData.state);
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted)); } catch {}
+            renderAll(false);
+          } else {
+            syncStateToGitServer();
+          }
+        }
+        await refreshLiveTreeStatus();
+      } catch {}
+    }
 
     function saveState() {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted)); } catch {}
       const pill = document.getElementById('save-pill');
       if (pill) {
-        pill.textContent = '· saved ✓';
+        pill.textContent = runtime.liveSync ? `● saving to Git...` : '· saved ✓';
         clearTimeout(runtime.saveFade);
-        runtime.saveFade = setTimeout(() => { pill.textContent = '· state saved'; }, 1200);
+        runtime.saveFade = setTimeout(() => {
+          pill.textContent = runtime.liveSync ? `● Git Live Sync (${runtime.reviewer})` : '· local cache';
+        }, 1200);
       }
+      syncStateToGitServer();
     }
 
     function flushDwell(isViewTransition) {
@@ -760,14 +834,45 @@
     // =========================================================================
     // LIVE ALIGNMENT PROGRESS BAR (INSIDE #stage -> LIKABLE & RIGHT-CLICKABLE!)
     // =========================================================================
+    function renderChildAreasStrip() {
+      const areas = runtime.treeAreas || [];
+      if (!areas.length) return '';
+      const totalChildPending = areas.reduce((acc, a) => acc + (a.pendingQ || 0) + (a.pendingK || 0), 0);
+      return `
+        <div class="mt-2 pt-2 border-t border-[var(--border)] flex flex-wrap items-center gap-1.5 text-xs font-mono">
+          <span class="text-[var(--muted-foreground)] font-semibold">Linked Areas (${totalChildPending ? `${totalChildPending} pending` : 'all clear ✓'}):</span>
+          ${areas.map(a => {
+            const pend = (a.pendingQ || 0) + (a.pendingK || 0);
+            const parts = [];
+            if (a.pendingK) parts.push(`${a.pendingK}!`);
+            if (a.pendingQ) parts.push(`${a.pendingQ}?`);
+            const badgeTxt = pend ? parts.join(' · ') : '✓';
+            const col = pend ? 'var(--warning)' : 'var(--success)';
+            return `<button data-child-jump="${escapeHtml(a.href)}" data-child-pend="${pend > 0 ? '1' : '0'}" class="px-2 py-0.5 rounded-md border bg-[var(--card)] clickable hover:opacity-90" style="border-color:${col}; color:${col};">↗ ${escapeHtml(a.label)}: <strong>${badgeTxt}</strong></button>`;
+          }).join('')}
+        </div>`;
+    }
+
+    function wireChildAreaButtons(bar) {
+      bar.querySelectorAll('[data-child-jump]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const extra = btn.dataset.childPend === '1' ? 'focus=next-pending' : '';
+          navigateToLinkedMap(btn.dataset.childJump, e.metaKey || e.ctrlKey, extra);
+        });
+      });
+    }
+
     function renderAlignmentBar() {
       const qKeys = Object.keys(MAP_DATA.questions || {});
       const kKeys = Object.keys(MAP_DATA.keystones || {});
+      const hCount = Object.keys(MAP_DATA.history || {}).length;
       const tQ = qKeys.length, dQ = qKeys.filter(id => Boolean(persisted.decisions[id])).length;
       const tK = kKeys.length, dK = kKeys.filter(id => Boolean(persisted.reviewedKeystones[id])).length;
       const bar = document.getElementById('alignment-bar');
+      const childStrip = renderChildAreasStrip();
 
-      if (tQ === 0 && tK === 0) {
+      if (tQ === 0 && tK === 0 && !childStrip) {
         bar.classList.add('hidden');
         return;
       }
@@ -776,22 +881,25 @@
       const allDone = dQ === tQ && dK === tK;
       const barTarget = 'Alignment Progress Bar';
       const isLiked = Boolean(persisted.likes[barTarget]);
+      const histChip = hCount ? `<span class="px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--chart-2)] font-semibold">H ${hCount} recorded</span>` : '';
 
       if (allDone) {
         bar.style.borderColor = 'var(--success)';
         bar.innerHTML = `
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-            <div class="flex items-center gap-2 text-[var(--success)] font-bold">
+            <div class="flex flex-wrap items-center gap-2 text-[var(--success)] font-bold">
               <span class="w-2.5 h-2.5 rounded-full bg-[var(--success)] inline-block"></span>
               <span>✓ 100% ALIGNED (${dK}/${tK} Keystones · ${dQ}/${tQ} Decisions)</span>
+              ${histChip}
             </div>
             <div class="flex items-center gap-1.5">
               <button class="like-chip px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-mono clickable" data-like-target="${barTarget}" data-liked="${isLiked}" title="Like">👍 ${isLiked ? 'Liked' : ''}</button>
               <button class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-mono clickable" data-quick-pin="${barTarget}" title="Comment">💬</button>
               <button id="bar-open-export" class="px-2.5 py-1 rounded-lg border border-[var(--success)] text-[var(--success)] bg-[var(--card)] font-semibold clickable">Export Feedback →</button>
             </div>
-          </div>`;
+          </div>${childStrip}`;
         document.getElementById('bar-open-export').addEventListener('click', () => openModal('feedback'));
+        wireChildAreaButtons(bar);
         return;
       }
 
@@ -831,10 +939,11 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex-1 grid grid-cols-1 ${blocks.length > 1 ? 'md:grid-cols-2' : ''} gap-3 items-center min-w-[260px]">${blocks.join('')}</div>
           <div class="flex items-center gap-1 shrink-0">
+            ${histChip}
             <button class="like-chip px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-mono clickable" data-like-target="${barTarget}" data-liked="${isLiked}" title="Like">${isLiked ? '👍 Liked' : '👍'}</button>
             <button class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-mono clickable" data-quick-pin="${barTarget}" title="Comment on progress bar">💬</button>
           </div>
-        </div>`;
+        </div>${childStrip}`;
 
       const jk = document.getElementById('jump-next-k');
       if (jk) jk.addEventListener('click', (e) => {
@@ -852,6 +961,7 @@
         const anchor = document.querySelector(`.svg-badge[data-btype="question"][data-bid="${nextQ}"]`);
         if (anchor) openPopover('question', nextQ, anchor, false);
       });
+      wireChildAreaButtons(bar);
     }
 
     function renderChangelogBanner() {
@@ -1033,15 +1143,17 @@
         const a = nodePos[lp.fromEp];
         const b = nodePos[lp.toEp];
         if (!a || !b) return;
-        const arcApexY = 14;
-        const d = `M ${a.cx} ${a.y} C ${a.cx} ${arcApexY}, ${b.cx} ${arcApexY}, ${b.cx} ${b.y}`;
+        const arcCtrlY = Math.max(8, Math.min(a.y, b.y) - 42);
+        const d = `M ${a.cx} ${a.y} C ${a.cx} ${arcCtrlY}, ${b.cx} ${arcCtrlY}, ${b.cx} ${b.y}`;
+        // Exact cubic Bezier vertical midpoint at t = 0.5 -> glues pill directly onto the curve!
+        const exactMidY = 0.125 * a.y + 0.75 * arcCtrlY + 0.125 * b.y;
         const isActive = persisted.epIdx === lp.fromEp || persisted.epIdx === lp.toEp;
         const midX = Math.round((a.cx + b.cx) / 2);
         const col = lp.color || 'var(--error)';
         const labelTxt = String(lp.label || 'Return Loop');
         const pillW = Math.max(124, Math.ceil(labelTxt.length * 7.4) + 28);
         const pillX = Math.max(12, Math.min(1108 - pillW, midX - Math.round(pillW / 2)));
-        const pillY = 4;
+        const pillY = Math.max(4, Math.round(exactMidY) - 11);
         loopPathsHtml.push(`<path class="return-loop-path ${isActive ? 'active' : ''}" d="${d}" stroke="${col}" />`);
         loopLabelsHtml.push(`<g data-annotatable="Loop: ${escapeHtml(labelTxt)}">
           <rect x="${pillX}" y="${pillY}" width="${pillW}" height="22" rx="11" fill="var(--card)" stroke="${col}" stroke-width="1.5" />
@@ -1081,7 +1193,21 @@
             <rect x="${badgeRight}" y="${pos.y - 11}" width="${bw}" height="20" rx="10" fill="${reviewed ? 'var(--success)' : 'var(--error)'}" stroke="var(--background)" stroke-width="1.8" />
             <text x="${badgeRight + bw / 2}" y="${pos.y + 3}" text-anchor="middle" font-size="11" font-weight="800" font-family="monospace" fill="${reviewed ? '#0d1117' : '#ffffff'}">${escapeHtml(kLabel)}</text>
           </g>`;
+          badgeRight -= 5;
         }
+        const epHistIds = ep.historyIds || (ep.historyId ? [ep.historyId] : []);
+        epHistIds.forEach(hid => {
+          if (MAP_DATA.history && MAP_DATA.history[hid]) {
+            const hBadge = formatBadgeId(hid, MAP_DATA.history[hid].label);
+            const bw = Math.max(38, hBadge.length * 7.2 + 14);
+            badgeRight -= bw;
+            badges += `<g class="svg-badge" data-btype="history" data-bid="${hid}">
+              <rect x="${badgeRight}" y="${pos.y - 11}" width="${bw}" height="20" rx="10" fill="var(--secondary)" stroke="var(--chart-2)" stroke-width="1.5" />
+              <text x="${badgeRight + bw / 2}" y="${pos.y + 3}" text-anchor="middle" font-size="11" font-weight="800" font-family="monospace" fill="var(--chart-2)">${escapeHtml(hBadge)}</text>
+            </g>`;
+            badgeRight -= 5;
+          }
+        });
 
         return `<g class="svg-node ${stateCls}" data-ep="${idx}" data-annotatable="Node: ${escapeHtml(ep.short)}">
           <rect class="node-box" x="${pos.x}" y="${pos.y}" width="${pos.w}" height="${pos.h}" rx="12" fill="var(--background)" stroke="${col}" stroke-width="1.7" />
@@ -1112,6 +1238,15 @@
             closePopover();
             trackEvent('step_click', MAP_DATA.episodes[idx].id);
             renderAll(true);
+    initLiveGitSyncIfAvailable();
+    if (INITIAL_FOCUS === 'next-pending') {
+      setTimeout(() => {
+        const jq = document.getElementById('jump-next-q');
+        const jk = document.getElementById('jump-next-k');
+        if (jq && !jq.textContent.includes('Done')) jq.click();
+        else if (jk && !jk.textContent.includes('Done')) jk.click();
+      }, 180);
+    }
           }
         });
       });
@@ -1161,6 +1296,10 @@
                 const rev = Boolean(persisted.reviewedKeystones[c.keystoneId]);
                 const kBadge = formatBadgeId(c.keystoneId, MAP_DATA.keystones[c.keystoneId].label);
                 markerHtml += `<button data-inline-btype="keystone" data-inline-bid="${c.keystoneId}" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold clickable" style="background:${rev ? 'var(--success)' : 'var(--error)'}; color:${rev ? '#0d1117' : '#ffffff'};">${rev ? '✓' : '!'} ${escapeHtml(kBadge)}</button>`;
+              }
+              if (c.historyId && MAP_DATA.history && MAP_DATA.history[c.historyId]) {
+                const hBadge = formatBadgeId(c.historyId, MAP_DATA.history[c.historyId].label);
+                markerHtml += `<button data-inline-btype="history" data-inline-bid="${c.historyId}" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold border border-[var(--chart-2)] bg-[var(--secondary)] text-[var(--chart-2)] clickable" title="Decision History">${escapeHtml(hBadge)}</button>`;
               }
               return `
                 <div class="annotatable-card relative rounded-xl p-3.5 flex flex-col justify-between gap-2.5 transition ${cls}"
@@ -1290,6 +1429,17 @@
         b.addEventListener('click', (e) => { e.stopPropagation(); openPopover('keystone', ep.keystoneId, e.currentTarget, false); });
         acts.appendChild(b);
       }
+      const tcHistIds = ep.historyIds || (ep.historyId ? [ep.historyId] : []);
+      tcHistIds.forEach(hid => {
+        if (MAP_DATA.history && MAP_DATA.history[hid]) {
+          const hBadge = formatBadgeId(hid, MAP_DATA.history[hid].label);
+          const b = document.createElement('button');
+          b.className = 'px-2.5 py-1 rounded-lg border border-[var(--chart-2)] text-[var(--chart-2)] bg-[var(--card)] text-xs font-mono font-semibold clickable';
+          b.textContent = `◷ ${hBadge} History`;
+          b.addEventListener('click', (e) => { e.stopPropagation(); openPopover('history', hid, e.currentTarget, false); });
+          acts.appendChild(b);
+        }
+      });
 
       document.getElementById('lab-title').textContent = ep.labTitle || 'CONCEPT ANIMATION';
       document.getElementById('lab-canvas').innerHTML = buildMiniLabSVG(ep);
@@ -1329,6 +1479,67 @@
 
       const hasBack = runtime.popoverStack.length > 1;
       const backBtnHtml = hasBack ? `<button id="pop-back" class="px-2 py-0.5 rounded border border-[var(--primary)] text-[var(--primary)] text-xs font-mono clickable">← Back</button>` : '';
+
+      if (top.type === 'history') {
+        const h = MAP_DATA.history && MAP_DATA.history[top.id];
+        if (!h) return;
+        const hBadge = formatBadgeId(h.id, h.label);
+        const hTarget = `History ${hBadge}: ${h.title}`;
+        const tabs = [
+          {
+            key: 'decision',
+            label: 'Decision',
+            html: `<div class="space-y-2 text-sm leading-relaxed">
+              <div class="flex flex-wrap gap-1.5 text-xs font-mono text-[var(--muted-foreground)]">
+                <span class="px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--foreground)]">${escapeHtml(h.version || 'v1')}</span>
+                <span class="px-1.5 py-0.5 rounded bg-[var(--secondary)]">${escapeHtml(h.date || '')}</span>
+                <span class="px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--chart-2)]">Reviewed by ${escapeHtml(h.reviewer || 'Human')}</span>
+              </div>
+              <p>${renderRichText(h.decision || '')}</p>
+            </div>`
+          },
+          {
+            key: 'fix',
+            label: 'Fix Applied',
+            html: `<p class="text-sm leading-relaxed">${renderRichText(h.fix || 'Applied and verified via Tier-1 tests.')}</p>`
+          }
+        ];
+        const lockedH = precalculateMaxBodyHeight(tabs.map(t => t.html));
+        let activeTab = 'decision';
+
+        const drawH = () => {
+          const liked = Boolean(persisted.likes[hTarget]);
+          pop.dataset.annotatable = hTarget;
+          pop.innerHTML = `
+            <div class="anim-pop space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">${backBtnHtml}<span class="text-xs font-mono font-bold text-[var(--chart-2)]">◷ ${escapeHtml(hBadge)} · DECISION HISTORY</span></div>
+                <div class="flex items-center gap-1">
+                  <button class="like-chip px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable" data-like-target="${escapeHtml(hTarget)}" data-liked="${liked}" title="Like">👍</button>
+                  <button id="pop-h-comment" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable" title="Comment">💬</button>
+                  <button id="pop-close" class="px-1.5 py-0.5 text-xs font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)] clickable">✕</button>
+                </div>
+              </div>
+              <h4 class="text-sm font-bold leading-snug">${escapeHtml(h.title)}</h4>
+              <div class="flex items-center gap-1">
+                ${tabs.map(t => `<button data-htab="${t.key}" data-active="${t.key === activeTab}" class="tab-pill flex-1 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable">${t.label}</button>`).join('')}
+              </div>
+              <div style="min-height:${lockedH}px" class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5">${tabs.find(t => t.key === activeTab).html}</div>
+              ${h.diffHref && isSafeRelativeHtmlHref(h.diffHref) ? `<button id="pop-h-diff" class="w-full py-1.5 rounded-lg border border-[var(--success)] text-[var(--success)] bg-[var(--background)] text-xs font-mono font-semibold clickable">↗ Open Linked Change Review Map</button>` : ''}
+            </div>`;
+          positionPopover(pop, top.anchorEl);
+          document.getElementById('pop-close').addEventListener('click', (e) => { e.stopPropagation(); closePopover(); });
+          document.getElementById('pop-h-comment').addEventListener('click', (e) => {
+            e.stopPropagation(); closePopover(); openPinEditor({ target: hTarget, xPct: 50, yPct: 35 });
+          });
+          if (hasBack) document.getElementById('pop-back').addEventListener('click', (e) => { e.stopPropagation(); runtime.popoverStack.pop(); renderActivePopover(); });
+          pop.querySelectorAll('[data-htab]').forEach(btn => btn.addEventListener('click', (e) => { e.stopPropagation(); activeTab = btn.dataset.htab; drawH(); }));
+          const diffBtn = document.getElementById('pop-h-diff');
+          if (diffBtn) diffBtn.addEventListener('click', (e) => { e.stopPropagation(); navigateToLinkedMap(h.diffHref, e.metaKey || e.ctrlKey); });
+        };
+        drawH();
+        return;
+      }
 
       if (top.type === 'card_detail') {
         const [vId, cIdxStr] = String(top.id).split('::');
@@ -1924,9 +2135,12 @@
           <span>Likes/Pins/Shapes: <strong class="text-[var(--foreground)]">${stats.totalLikes}/${stats.totalPins}/${stats.totalSketches}</strong></span>
         </div>
         <div class="space-y-1.5">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-mono text-[var(--muted-foreground)]">Structured Markdown Preview (paste directly into Antigravity or dsh):</span>
-            <button id="btn-copy-md" class="px-3 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-mono font-bold clickable">📋 Copy Feedback</button>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-mono text-[var(--muted-foreground)]">${runtime.liveSync ? 'Live Git Auto-Save Active (`docs/alignment/`) — or copy/aggregate below:' : 'Structured Markdown Preview (paste directly into Antigravity or dsh):'}</span>
+            <div class="flex items-center gap-1.5">
+              ${runtime.liveSync ? `<button id="btn-export-tree" class="px-3 py-1 rounded-lg border border-[var(--success)] text-[var(--success)] bg-[var(--background)] text-xs font-mono font-bold clickable">📦 Aggregate All Linked Maps → Git</button>` : ''}
+              <button id="btn-copy-md" class="px-3 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-mono font-bold clickable">📋 Copy Feedback</button>
+            </div>
           </div>
           <pre id="export-preview" class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 text-xs font-mono whitespace-pre-wrap max-h-[210px] overflow-y-auto"></pre>
         </div>
@@ -1946,6 +2160,24 @@
       refreshPreview();
 
       document.getElementById('m-close').onclick = closeModal;
+      const exportTreeBtn = document.getElementById('btn-export-tree');
+      if (exportTreeBtn) {
+        exportTreeBtn.onclick = async () => {
+          exportTreeBtn.textContent = 'Saving...';
+          try {
+            const res = await fetch('/api/export-all', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ mapPath: window.location.pathname })
+            });
+            const data = await res.json();
+            if (data && data.ok) {
+              preview.textContent = data.markdown;
+              exportTreeBtn.textContent = `✓ Saved ${data.mapsCount} maps to Git!`;
+            }
+          } catch { exportTreeBtn.textContent = 'Export failed'; }
+        };
+      }
       document.getElementById('btn-copy-md').onclick = async (e) => {
         try { await navigator.clipboard.writeText(preview.textContent); e.target.textContent = '✓ Copied!'; }
         catch { e.target.textContent = 'Select & Copy Preview'; }
@@ -1979,6 +2211,15 @@
       closePopover();
       trackEvent(targetId ? 'zoom_in' : 'zoom_out', targetId || 'root');
       renderAll(true);
+    initLiveGitSyncIfAvailable();
+    if (INITIAL_FOCUS === 'next-pending') {
+      setTimeout(() => {
+        const jq = document.getElementById('jump-next-q');
+        const jk = document.getElementById('jump-next-k');
+        if (jq && !jq.textContent.includes('Done')) jq.click();
+        else if (jk && !jk.textContent.includes('Done')) jk.click();
+      }, 180);
+    }
     }
 
     function renderAll(isViewTransition) {
@@ -2114,6 +2355,15 @@
     });
 
     renderAll(true);
+    initLiveGitSyncIfAvailable();
+    if (INITIAL_FOCUS === 'next-pending') {
+      setTimeout(() => {
+        const jq = document.getElementById('jump-next-q');
+        const jk = document.getElementById('jump-next-k');
+        if (jq && !jq.textContent.includes('Done')) jq.click();
+        else if (jk && !jk.textContent.includes('Done')) jk.click();
+      }, 180);
+    }
   </script>
 </body>
 </html>

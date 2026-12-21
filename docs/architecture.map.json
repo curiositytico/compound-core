@@ -1,7 +1,13 @@
 {
   "mapId": "compound-core-architecture",
-  "round": 1,
-  "revision": "v1.4.0",
+  "round": 2,
+  "revision": "v1.5.0-r2",
+  "changelog": [
+    "Replaced opaque `(Q2)` jargon with clickable `Frozen Interface Seam` glossary chips (Pin #1 & Pin #2)",
+    "Fixed cross-repo links (`../../smoke-test-demo/...`) + added Tier-1 link-existence test so broken links cannot ship (Pin #3)",
+    "Anchored return-loop pill directly on exact cubic Bezier curve midpoint (`t=0.5`) (Shape S1)",
+    "Added calm `H1–H3` Decision History badges, Cross-Map Pending Roll-Up strip, and Zero-Copy-Paste Git Auto-Save (`just maps`)"
+  ],
   "kicker": "Living System Architecture · Digital Commodity Lifecycle",
   "title": "compound-core — System Architecture & Commodity Flow",
   "rootLabel": "compound-core Architecture",
@@ -9,7 +15,7 @@
   "linkedMaps": [
     { "label": "Harness X-Ray", "href": "harness-xray.html" },
     { "label": "Review: v1.3.0", "href": "reviews/v1.3.0.review.html" },
-    { "label": "Spoke: Spec 001", "href": "../smoke-test-demo/docs/specs/001-smoke-test.map.html" }
+    { "label": "Spoke: Spec 001", "href": "../../smoke-test-demo/docs/specs/001-smoke-test.map.html" }
   ],
   "lanes": [
     { "label": "HUMAN ALIGNMENT", "sub": "Specs, Reviews & Sign-off", "color": "var(--primary)" },
@@ -55,6 +61,39 @@
       "breaks": "Copy-pasting ad-hoc prompts across projects means you re-solve the same harness bugs forever."
     }
   },
+  "history": {
+    "h1": {
+      "id": "h1",
+      "ep": 0,
+      "title": "Parallel Worktrees Require a Frozen Interface Seam",
+      "version": "v1.0.0",
+      "date": "2026-12-21",
+      "reviewer": "Maintainer",
+      "decision": "Stay single-threaded by default while exploring; unlock parallel `dsh` worktrees ONLY when `docs/specs/NNN.md` freezes an explicit module interface contract (schema, trait, or API boundary).",
+      "fix": "Encoded in `templates/spec.md.tmpl`, enforced by `handoff_dsh.py` pre-flight banner, and documented in the `Frozen Interface Seam` glossary entry."
+    },
+    "h2": {
+      "id": "h2",
+      "ep": 2,
+      "title": "Direct Autonomous `dsh --auto` + 3-Lane Handoffs",
+      "version": "v1.3.0",
+      "date": "2026-12-21",
+      "reviewer": "Maintainer",
+      "decision": "Support three zero-lock-in execution lanes: (A) Fresh Antigravity subagent on another model, (B) Direct headless `dsh --auto` inside Seatbelt reusing saved credentials, and (C) Human-assisted DeepSeek Harness Mac App / `dsh web`.",
+      "fix": "Added `--auto` flag to `handoff_dsh.py`, enabled `@deepseek-ai/dsh-credentials-local` in `cordis.patch.yml`, updated `core-adversarial-review` and `AGENTS.md.tmpl`, and locked with Tier-1 unit tests.",
+      "diffHref": "reviews/v1.3.0.review.html"
+    },
+    "h3": {
+      "id": "h3",
+      "ep": 4,
+      "title": "Zero-Copy-Paste Git Alignment State & Cross-Map Roll-Up",
+      "version": "v1.5.0",
+      "date": "2026-12-21",
+      "reviewer": "Maintainer",
+      "decision": "Persist review decisions, pins, shapes, and telemetry directly into Git (`docs/alignment/<mapId>.state.json`) via zero-dep `just maps` with offline `file://` hydration fallback and aggregated multi-map export.",
+      "fix": "Built `scripts/map_server.py`, upgraded `render_map.py` build-time hydration, and added cross-map pending roll-ups + `H` history pills to `feynman-map-engine.html`."
+    }
+  },
   "episodes": [
     {
       "id": "st1",
@@ -66,7 +105,7 @@
       "lane": 0,
       "nodeTitle": "1 · Frame Spec",
       "nodeSub": "spec.md + Map",
-      "teach": "Turn a fuzzy goal into a Right-Sized Spec (`docs/specs/NNN.md`) + interactive Feynman Alignment Map (`NNN.map.html`) with `?` decisions, `!` keystones, and frozen interface seams (`Q2`) before writing a single line of production code.",
+      "teach": "Turn a fuzzy goal into a Right-Sized Spec (`docs/specs/NNN.md`) + interactive Feynman Alignment Map (`NNN.map.html`) with `?` decisions, `!` keystones, and an explicit [[frozen-seam|Frozen Interface Seam]] before writing a single line of production code.",
       "io": {
         "input": "Raw goal, user problem, or Track A ADR",
         "transform": "`core-spec-visual` + `render_map.py` builds interactive spec",
@@ -80,6 +119,7 @@
         { "label": "Git Spec", "sub": "Locked ✓", "color": "var(--success)" }
       ],
       "keystoneId": "k1",
+      "historyId": "h1",
       "zoomId": "z_stage1"
     },
     {
@@ -131,6 +171,7 @@
         { "label": "just check", "sub": "Exit 0 ✓", "color": "var(--success)" }
       ],
       "labLoop": { "fromIdx": 2, "toIdx": 1, "label": "Tier-1 Auto-Fix", "color": "var(--success)" },
+      "historyId": "h2",
       "zoomId": "z_stage3"
     },
     {
@@ -185,6 +226,7 @@
         { "label": "sync-core", "sub": "All Repos ✓", "color": "var(--success)" }
       ],
       "keystoneId": "k3",
+      "historyId": "h3",
       "zoomId": "z_stage5"
     }
   ],
@@ -210,14 +252,14 @@
           "id": "a1_templates", "title": "Starter Templates (`templates/`)", "tag": "5 Standard Packets", "color": "var(--chart-2)", "kind": "leaf",
           "body": "`AGENTS.md.tmpl`, `justfile.tmpl`, `spec.md.tmpl`, `charter.md.tmpl`, and `adr.md.tmpl`.",
           "detail": {
-            "what": "Pre-structured Markdown and `justfile` templates enforcing Goal, Non-Goals, Q2 Frozen Seam, and Default-FAIL criteria.",
+            "what": "Pre-structured Markdown and `justfile` templates enforcing Goal, Non-Goals, [[frozen-seam|Frozen Interface Seam]] (single-threaded default until interfaces lock), and [[default-fail|Default-FAIL]] criteria.",
             "why": "Prevents blank-page inconsistency and embeds the 3-Lane Handoff & Day-0 conventions from Commit #1.",
             "how": "Stamped automatically into every new repository by `scripts/bootstrap_project.py`."
           }
         },
         {
           "id": "a1_link_spec", "title": "Live Example: Spoke Spec 001", "tag": "Cross-Repo Portal", "color": "var(--success)", "kind": "linked",
-          "href": "../smoke-test-demo/docs/specs/001-smoke-test.map.html",
+          "href": "../../smoke-test-demo/docs/specs/001-smoke-test.map.html",
           "body": "Jump directly into `smoke-test-demo`'s compiled Visual Spec 001 (with automatic `← Back` return)."
         }
       ]
@@ -258,8 +300,8 @@
       "subtitle": "~85–90% zero-adapter AAIF core + ~10–15% thin Antigravity & dsh adapters.",
       "cards": [
         {
-          "id": "a3_handoff", "title": "Handoff Orchestrator (`handoff_dsh.py`)", "tag": "3 Handoff Lanes", "color": "var(--chart-3)", "kind": "leaf",
-          "body": "Validates clean Git state, `.agents/worktrees/` hygiene, Q2 seam mode, and max-3× loop cap; supports `--auto` headless run.",
+          "id": "a3_handoff", "title": "Handoff Orchestrator (`handoff_dsh.py`)", "tag": "3 Handoff Lanes", "color": "var(--chart-3)", "kind": "leaf", "historyId": "h2",
+          "body": "Validates clean Git state, `.agents/worktrees/` hygiene, [[frozen-seam|Frozen Seam]] mode, and max-3× loop cap; supports `--auto` headless run.",
           "detail": {
             "what": "Pre-flight safety wrapper supporting (A) DeepSeek Harness.app, (B) `dsh web`, and (C) `just handoff-dsh <spec> --auto` headless execution.",
             "why": "Allows Antigravity to trigger `dsh` directly with zero human copy-paste while enforcing fail-safe loop caps.",
@@ -322,7 +364,7 @@
       "subtitle": "How learnings from any project safely upgrade the entire factory.",
       "cards": [
         {
-          "id": "a5_sync", "title": "Hub → Spoke Distribution (`sync_core.py` + `bootstrap_project.py`)", "tag": "Q1 Pinned Sync", "color": "var(--primary)", "kind": "leaf",
+          "id": "a5_sync", "title": "Hub → Spoke Distribution (`sync_core.py` + `bootstrap_project.py`)", "tag": "Pinned Core Sync", "color": "var(--primary)", "kind": "leaf", "historyId": "h3",
           "body": "Copies pinned `core-*` skills & tools with SHA-256 drift detection (`.agents/core.lock`) plus optional `dev-link` toggle.",
           "detail": {
             "what": "Bootstraps new repos in 5 seconds and synchronizes tagged `compound-core` releases into all active spokes without touching local skills.",
@@ -341,7 +383,7 @@
         },
         {
           "id": "a5_spoke_xray", "title": "Live Example: smoke-test-demo Harness X-Ray", "tag": "Cross-Repo Portal", "color": "var(--success)", "kind": "linked",
-          "href": "../smoke-test-demo/docs/harness-xray.html",
+          "href": "../../smoke-test-demo/docs/harness-xray.html",
           "body": "Jump across repos into `smoke-test-demo`'s live Harness X-Ray to see a synced spoke in action."
         }
       ]

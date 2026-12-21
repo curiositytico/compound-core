@@ -226,11 +226,105 @@ class CompoundCoreTests(unittest.TestCase):
         self.assertIn("@deepseek-ai/dsh-credentials-local", patch_yml)
         self.assertIn("disabled: false", patch_yml)
 
-        # 5. Tier-1 guard: ensure Feynman Engine supports Diff tab, Commodity I/O strip, and Linked Map portals
+        # 5. Tier-1 guard: ensure Feynman Engine supports Diff tab, Commodity I/O strip, Linked Map portals, H History, Bezier midpoint, and Live Git Sync
         self.assertIn("renderDiffHtml", engine_html)
         self.assertIn("tc-io", engine_html)
         self.assertIn("navigateToLinkedMap", engine_html)
         self.assertIn("btn-linked-back", engine_html)
+        self.assertIn("top.type === 'history'", engine_html)
+        self.assertIn("exactMidY", engine_html)
+        self.assertIn("/api/tree-status", engine_html)
+        self.assertIn("/api/export-all", engine_html)
+
+    def test_linked_map_href_integrity(self) -> None:
+        """Tier-1 guard: every relative .html href in compound-core docs map JSONs must resolve to an existing file."""
+        json_files = list((CORE / "docs").glob("*.map.json")) + list((CORE / "docs/reviews").glob("*.json"))
+        self.assertGreaterEqual(len(json_files), 2)
+        for jf in json_files:
+            data = json.loads(jf.read_text(encoding="utf-8"))
+            hrefs = [lm.get("href") for lm in (data.get("linkedMaps") or []) if lm.get("href")]
+            for v in (data.get("views") or {}).values():
+                for c in v.get("cards") or []:
+                    if c.get("href"):
+                        hrefs.append(c["href"])
+            for h in (data.get("history") or {}).values():
+                if h.get("diffHref"):
+                    hrefs.append(h["diffHref"])
+            for href in hrefs:
+                clean = href.split("?")[0]
+                resolved = (jf.parent / clean).resolve()
+                self.assertTrue(resolved.exists(), f"Broken linked map href '{href}' in {jf} (resolved: {resolved})")
+
+    def test_map_server_live_git_save_and_tree_rollup(self) -> None:
+        """Empirically verify map_server.py HTTP routes in-memory (sandbox-safe, zero socket dependency)."""
+        import importlib.util
+        import io
+
+        spec = importlib.util.spec_from_file_location("map_server", CORE / "scripts/map_server.py")
+        assert spec and spec.loader
+        ms = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ms)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            (root / "docs").mkdir()
+            src_html = CORE / "docs/architecture.html"
+            if not src_html.exists():
+                self.skipTest("architecture.html not compiled yet")
+            (root / "docs/architecture.html").write_text(src_html.read_text(encoding="utf-8"), encoding="utf-8")
+
+            handler_cls = ms.make_handler(root)
+
+            def invoke(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+                captured: dict = {}
+                h = handler_cls.__new__(handler_cls)
+                h.path = path
+                raw_body = json.dumps(body).encode("utf-8") if body is not None else b""
+                h.headers = {"Content-Length": str(len(raw_body))}
+                h.rfile = io.BytesIO(raw_body)
+                h._send_json = lambda data, status=200: captured.update({"status": status, "data": data})
+                if method == "GET":
+                    h.do_GET()
+                else:
+                    h.do_POST()
+                return captured["status"], captured["data"]
+
+            # 1. GET /api/info
+            st, info = invoke("GET", "/api/info")
+            self.assertEqual(st, 200)
+            self.assertTrue(info["ok"])
+            self.assertTrue(info["reviewer"])
+
+            # 2. POST /api/state -> atomically writes docs/alignment/compound-core-architecture.state.json
+            st, saved = invoke("POST", "/api/state", {
+                "mapId": "compound-core-architecture",
+                "mapPath": "/docs/architecture.html",
+                "state": {
+                    "version": "2.2-mlp", "round": 2,
+                    "decisions": {"q1": {"mode": "accepted", "text": "Approved"}},
+                    "reviewedKeystones": {"k1": {"reviewed": True, "note": ""}},
+                    "likes": {"Engine": {"ts": "2026-12-21"}}, "comments": [], "sketchesByView": {},
+                },
+            })
+            self.assertEqual(st, 200)
+            self.assertTrue(saved["ok"])
+            st_file = root / "docs/alignment/compound-core-architecture.state.json"
+            self.assertTrue(st_file.exists())
+
+            # 3. GET /api/tree-status reflects live saved decision
+            st, tree = invoke("GET", "/api/tree-status?mapPath=/docs/architecture.html")
+            self.assertEqual(st, 200)
+            self.assertTrue(tree["ok"])
+            self.assertEqual(tree["areas"][0]["pendingQ"], 0)
+            self.assertEqual(tree["areas"][0]["historyCount"], 3)
+
+            # 4. POST /api/export-all -> writes docs/alignment/aggregated-feedback.md
+            st, ex = invoke("POST", "/api/export-all", {"mapPath": "/docs/architecture.html"})
+            self.assertEqual(st, 200)
+            self.assertTrue(ex["ok"])
+            self.assertTrue((root / "docs/alignment/aggregated-feedback.md").exists())
+            self.assertIn("Decision History", ex["markdown"])
 
     def test_build_diff_map_and_build_arch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

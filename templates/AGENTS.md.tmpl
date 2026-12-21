@@ -9,6 +9,7 @@ Lean control-plane map discovered natively by both **Google Antigravity** and **
 - `just xray` — Regenerate `docs/harness-xray.html` showing active rules, skills, budgets, and gates.
 - `just sync-core` — Sync pinned `core-*` skills & tools from `compound-core` (tracked in `.agents/core.lock`).
 - `just core-status` — Inspect Core version pin, mode (`pinned-copy` vs `dev-link`), and drift.
+- `just maps` — Start the zero-dependency Live Git Alignment Server (auto-saves visual map feedback directly to `docs/alignment/<mapId>.state.json` with zero copy-paste).
 - `just handoff-dsh <spec>` — Validate clean Git state and generate (or run) Handoff #1 into `dsh`.
 
 ## Repository Layout
@@ -29,7 +30,7 @@ Lean control-plane map discovered natively by both **Google Antigravity** and **
 ## Hard Invariants
 
 1. **Empirically validate first:** Test CLI flags, library APIs, and data assumptions before writing production code or analytical prose.
-2. **Single-threaded by default (`Q2`):** Only spawn parallel `dsh` worktrees when `spec.md` explicitly freezes an interface seam between independent modules.
+2. **Single-threaded by default (Frozen Interface Seam rule):** Only spawn parallel `dsh` worktrees when `spec.md` explicitly freezes an interface seam between independent modules.
 3. **Default-FAIL acceptance:** No task is complete until `just check` exits `0` and fresh-context review passes.
 4. **Never commit `.agents/worktrees/` or secrets.**
 5. **Two-Bucket discipline:** Keep domain logic here; promote universal workflow upgrades back to `compound-core`.
