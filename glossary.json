@@ -1,0 +1,72 @@
+{
+  "tier-1": {
+    "term": "Tier 1 · Deterministic Enforcement",
+    "short": "Compilers, linters, tests, math scripts — 0 LLM tokens, 100% enforced.",
+    "definition": "Strongest rung on the Compounding Ladder (not a security tier). Rules enforced mechanically outside the LLM by compilers, test suites, shell guards, or math verifiers.",
+    "example": "`cargo clippy -- -D warnings`, `just check`, or `verify_math.py`.",
+    "source": "Compound Core · Compounding Ladder"
+  },
+  "tier-2": {
+    "term": "Tier 2 · Portable Agent Skills",
+    "short": "On-demand `SKILL.md` playbooks (~100 tok metadata when idle).",
+    "definition": "AAIF open-standard procedural packages under `.agents/skills/<name>/SKILL.md` discovered natively with progressive disclosure by both Antigravity and `dsh`.",
+    "example": "`.agents/skills/core-adversarial-review/SKILL.md` synced via `just sync-core`.",
+    "source": "Compound Core · Dual-Harness Architecture"
+  },
+  "tier-3": {
+    "term": "Tier 3 · Scoped Repo Context",
+    "short": "Lean root + nested `AGENTS.md` orientation maps (~80–150 lines).",
+    "definition": "Always-on repository navigation files providing exact commands, directory layout, and hard invariants without bloating the context window.",
+    "example": "Root `AGENTS.md` (under 24 KB Antigravity cap) + optional nested `crates/parser/AGENTS.md`.",
+    "source": "Compound Core · Context Engineering"
+  },
+  "default-fail": {
+    "term": "Default-FAIL Contract",
+    "short": "Every acceptance criterion starts UNVERIFIED until concrete proof passes.",
+    "definition": "Prevents premature agent completion by requiring empirical proof — passing `just check` output, live spike logs, primary citations, or verified screenshots.",
+    "example": "No PR merges until `just check` exits 0 and fresh-context verification passes.",
+    "source": "Compound Core · Verification Oracles"
+  },
+  "frozen-seam": {
+    "term": "Frozen Interface Seam",
+    "short": "Locked schema or trait contract required before spawning parallel worktrees.",
+    "definition": "Single-threaded execution is the default. Parallel `dsh` worktrees unlock ONLY when `spec.md` locks an explicit interface boundary between independent modules.",
+    "example": "Frozen JSON schema or Rust trait shared between `crates/core/` and `web/`.",
+    "source": "Compound Core · Q2 Parallelism Rule"
+  },
+  "two-bucket": {
+    "term": "Two-Bucket Compounding Filter",
+    "short": "Domain lessons stay LOCAL; universal process upgrades promote to CORE.",
+    "definition": "Prevents cross-project pollution while letting independent Software, Investigation, and Analytical repos continuously strengthen `compound-core`.",
+    "example": "App regression tests stay local; a better `verify_math.py` check promotes to `compound-core`.",
+    "source": "Compound Core · Stage 5 Compounding"
+  },
+  "seatbelt": {
+    "term": "macOS Seatbelt Sandbox (dsh)",
+    "short": "OS-level fail-closed workspace confinement during autonomous builds.",
+    "definition": "`dsh` isolates shell commands inside `@deepseek-ai/dsh-sandbox-local` (`workspace-write` mode), allowing fast autonomous iteration without risking host files.",
+    "example": "`dsh --profile headless --permission-mode workspace-write ...`",
+    "source": "Compound Core · dsh Adapter"
+  },
+  "worktree": {
+    "term": "Isolated Git Worktree",
+    "short": "Separate linked checkout under `.agents/worktrees/` for parallel agents.",
+    "definition": "Allows two agents to build independent modules concurrently on separate branches without colliding on the same working tree. Always listed in `.gitignore`.",
+    "example": "`.agents/worktrees/feat-parser` and `.agents/worktrees/feat-ui`.",
+    "source": "Compound Core · Day-0 Hygiene"
+  },
+  "aaif": {
+    "term": "AAIF Open Agent Standards",
+    "short": "Tool-portable `AGENTS.md` + `.agents/skills/*/SKILL.md` conventions.",
+    "definition": "Linux Foundation Agentic AI Foundation conventions enabling ~85–90% of your harness to run unchanged across Antigravity, `dsh`, and future coding harnesses.",
+    "example": "One `.agents/skills/core-math-audit/SKILL.md` loaded natively by both Antigravity and `dsh`.",
+    "source": "Compound Core · Rule of Two"
+  },
+  "comprehension-debt": {
+    "term": "Comprehension Debt",
+    "short": "Human mental model falling behind AI-generated code or analysis.",
+    "definition": "Occurs when humans passively accept large AI outputs without building real understanding. Mitigated via progressive visual specs, `?`/`!` alignment gates, and telemetry.",
+    "example": "Reviewing an interactive Feynman Alignment Map before approving an 800-line change.",
+    "source": "Compound Core · Human Context Engineering"
+  }
+}

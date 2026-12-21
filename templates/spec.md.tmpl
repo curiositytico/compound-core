@@ -1,0 +1,26 @@
+# Spec NNN: <Concise Feature or Commodity Title>
+
+- **Track:** Track B (Software) | Track C (Analytical / Narrative)
+- **Status:** Draft → Aligned → Built → Verified
+- **Execution Mode (`Q2`):** `SINGLE-THREADED` *(change to `PARALLEL-WORKTREES` ONLY after freezing an explicit Interface Seam below)*
+
+## 1. Goal & Consumer
+- **Who consumes this output?**
+- **What concrete outcome defines success?**
+
+## 2. Non-Goals & Hard Boundaries
+- Explicitly list what the agent MUST NOT touch or build to prevent scope creep.
+
+## 3. Invariants & Frozen Interface Seam
+- Data contracts, types, security boundaries, performance budgets, or core assumptions.
+- *(If unlocking parallel `dsh` worktrees, lock exact module schemas/traits here.)*
+
+## 4. Open Decisions (`?`) & Keystones (`!`)
+- **Q1:** *(decision + chosen resolution)*
+- **K1:** *(critical invariant)*
+
+## 5. Default-FAIL Acceptance Criteria
+Every item starts `UNVERIFIED` until proven by concrete output:
+- [ ] `just check` exits `0`
+- [ ] Fresh-context adversarial review (`core-adversarial-review`) PASS
+- [ ] *(Feature- or commodity-specific objective proof)*

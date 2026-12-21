@@ -1,0 +1,8 @@
+# dsh parallel worktrees (MUST NEVER be staged)
+.agents/worktrees/
+
+# Python & OS hygiene
+__pycache__/
+*.pyc
+.DS_Store
+.pytest_cache/

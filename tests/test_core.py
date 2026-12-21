@@ -1,0 +1,171 @@
+"""Self-test suite for compound-core scripts, guards, and Feynman Map Engine."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+CORE = Path(__file__).resolve().parent.parent
+
+
+def write_minimal_xlsx(path: Path, cells_xml: str) -> None:
+    """Create a valid minimal OOXML .xlsx workbook using Python stdlib only."""
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        "</Types>"
+    )
+    rels = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        "</Relationships>"
+    )
+    wb = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        '<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>'
+    )
+    wb_rels = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+        "</Relationships>"
+    )
+    sheet = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        f"<sheetData>{cells_xml}</sheetData></worksheet>"
+    )
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", content_types)
+        zf.writestr("_rels/.rels", rels)
+        zf.writestr("xl/workbook.xml", wb)
+        zf.writestr("xl/_rels/workbook.xml.rels", wb_rels)
+        zf.writestr("xl/worksheets/sheet1.xml", sheet)
+
+
+class CompoundCoreTests(unittest.TestCase):
+    def test_verify_math_passes_and_catches_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            # Good Markdown (valid table sum + valid inline assertion)
+            good_md = root / "good.md"
+            good_md.write_text(
+                "# Report\n\n"
+                "| Item | Cost |\n| :--- | ---: |\n"
+                "| Alpha | $120 |\n| Beta | $80 |\n| **Total** | **$200** |\n\n"
+                "Annualized run rate: $2,400 <!-- math-check: 200 * 12 == 2400 -->\n",
+                encoding="utf-8",
+            )
+            r = subprocess.run([sys.executable, str(CORE / "scripts/verify_math.py"), str(good_md)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+
+            # Broken Markdown (wrong table sum + wrong assertion)
+            bad_md = root / "bad.md"
+            bad_md.write_text(
+                "| Item | Cost |\n| :--- | ---: |\n"
+                "| Alpha | $120 |\n| Beta | $80 |\n| Total | $999 |\n\n"
+                "<!-- math-check: 200 * 12 == 2500 -->\n",
+                encoding="utf-8",
+            )
+            r = subprocess.run([sys.executable, str(CORE / "scripts/verify_math.py"), str(bad_md)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("table-total-mismatch", r.stderr)
+            self.assertIn("math-check-failed", r.stderr)
+
+            # Good & Broken XLSX (stdlib OOXML)
+            good_xlsx = root / "good.xlsx"
+            write_minimal_xlsx(good_xlsx, '<row r="1"><c r="A1"><f>10+20</f><v>30</v></c></row>')
+            r = subprocess.run([sys.executable, str(CORE / "scripts/verify_math.py"), str(good_xlsx)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+
+            bad_xlsx = root / "bad.xlsx"
+            write_minimal_xlsx(bad_xlsx, '<row r="1"><c r="A1" t="e"><f>1/0</f><v>#DIV/0!</v></c></row>')
+            r = subprocess.run([sys.executable, str(CORE / "scripts/verify_math.py"), str(bad_xlsx)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("xlsx-formula-error", r.stderr)
+
+    def test_bootstrap_sync_drift_and_dev_link(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            spoke = Path(tmp) / "spoke-test"
+            subprocess.check_call([
+                sys.executable, str(CORE / "scripts/bootstrap_project.py"),
+                "--core", str(CORE), "--target", str(spoke), "--name", "Spoke Test",
+            ], stdout=subprocess.DEVNULL)
+
+            self.assertTrue((spoke / "docs/harness-xray.html").exists())
+            self.assertTrue((spoke / ".agents/skills/core-math-audit/SKILL.md").exists())
+            self.assertIn(".agents/worktrees/", (spoke / ".gitignore").read_text(encoding="utf-8"))
+
+            # Zero drift initially
+            r = subprocess.run([sys.executable, str(spoke / ".agents/core-tools/scripts/sync_core.py"), "--repo", str(spoke), "status"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+            # Introduce drift -> status must fail with exit 1
+            (spoke / ".agents/skills/core-math-audit/SKILL.md").write_text("TAMPERED", encoding="utf-8")
+            r = subprocess.run([sys.executable, str(spoke / ".agents/core-tools/scripts/sync_core.py"), "--repo", str(spoke), "status"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1)
+
+            # Re-sync repairs drift cleanly
+            subprocess.check_call([sys.executable, str(spoke / ".agents/core-tools/scripts/sync_core.py"), "--repo", str(spoke), "sync"], stdout=subprocess.DEVNULL)
+            r = subprocess.run([sys.executable, str(spoke / ".agents/core-tools/scripts/sync_core.py"), "--repo", str(spoke), "status"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0)
+
+            # Dev-link toggles cleanly into symlinks
+            subprocess.check_call([sys.executable, str(spoke / ".agents/core-tools/scripts/sync_core.py"), "--repo", str(spoke), "dev-link"], stdout=subprocess.DEVNULL)
+            self.assertTrue((spoke / ".agents/skills/core-math-audit").is_symlink())
+
+    def test_handoff_dsh_enforces_max_3_loops(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            spoke = Path(tmp) / "handoff-repo"
+            subprocess.check_call([
+                sys.executable, str(CORE / "scripts/bootstrap_project.py"),
+                "--core", str(CORE), "--target", str(spoke), "--name", "Handoff Repo",
+            ], stdout=subprocess.DEVNULL)
+            spec = spoke / "docs/specs/001.md"
+            spec.write_text("# Spec 001\nSINGLE-THREADED\n", encoding="utf-8")
+
+            # Loop 3 allowed with --allow-dirty
+            r3 = subprocess.run([
+                sys.executable, str(spoke / ".agents/core-tools/scripts/handoff_dsh.py"),
+                "--repo", str(spoke), "--spec", "docs/specs/001.md",
+                "--mode", "audit-return", "--loop", "3", "--allow-dirty",
+            ], capture_output=True, text=True)
+            self.assertEqual(r3.returncode, 0, r3.stderr)
+
+            # Loop 4 MUST hard-stop with exit 2
+            r4 = subprocess.run([
+                sys.executable, str(spoke / ".agents/core-tools/scripts/handoff_dsh.py"),
+                "--repo", str(spoke), "--spec", "docs/specs/001.md",
+                "--mode", "audit-return", "--loop", "4", "--allow-dirty",
+            ], capture_output=True, text=True)
+            self.assertEqual(r4.returncode, 2)
+            self.assertIn("HARD STOP", r4.stderr)
+
+    def test_block_secrets_guard_contract(self) -> None:
+        guard = CORE / "guards/block-secrets.sh"
+        clean_payload = json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": "just check"}}})
+        r_ok = subprocess.run(["bash", str(guard)], input=clean_payload, capture_output=True, text=True)
+        self.assertEqual(r_ok.returncode, 0)
+        self.assertEqual(json.loads(r_ok.stdout)["decision"], "allow")
+
+        bad_payload = json.dumps({"toolCall": {"name": "write_file", "args": {"Content": "key = 'AKIA1234567890ABCDEF'"}}})
+        r_deny = subprocess.run(["bash", str(guard)], input=bad_payload, capture_output=True, text=True)
+        self.assertEqual(r_deny.returncode, 0)  # Must exit 0 with explicit deny JSON per Antigravity contract!
+        self.assertEqual(json.loads(r_deny.stdout)["decision"], "deny")
+
+
+if __name__ == "__main__":
+    unittest.main()

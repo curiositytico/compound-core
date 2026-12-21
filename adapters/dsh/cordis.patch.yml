@@ -1,0 +1,37 @@
+# Empirically validated against dsh 0.3.0-rc.3 (--profile headless --patch <this-file> --dump-config)
+# Reminder: Cordis patch `config` replaces the whole entry config (not deep-merged),
+# so every field of patched entries is specified explicitly.
+
+- id: bash-sandbox
+  name: '@deepseek-ai/dsh-bash-sandbox'
+  config:
+    timeoutMs: 120000
+
+- id: agent-instructions
+  name: '@deepseek-ai/dsh-agent-instructions'
+  config:
+    maxBytes: 65536
+
+- id: tool-result-pruner
+  name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+  config:
+    thresholdChars: 8192
+    headChars: 4096
+    tailChars: 1024
+
+- id: repeat-tool-reminder
+  name: '@deepseek-ai/dsh-repeat-tool-reminder'
+  config:
+    thresholds:
+      - 3
+      - 5
+      - 8
+    exclude:
+      - todo_write
+      - team_task_update
+      - update_goal
+    restartCountAfter:
+      - wait_agent
+      - job_output
+      - ask_user_question
+    argumentsPreviewChars: 500

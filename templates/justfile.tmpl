@@ -1,0 +1,37 @@
+# {{PROJECT_NAME}} universal task runner
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+default:
+    @just --list
+
+# Deterministic Tier-1 gate (customize with cargo clippy/test, npm test, pytest, etc.)
+check: verify-math check-secrets
+    @echo "✓ {{PROJECT_NAME}} Tier-1 gate PASSED"
+
+# Verify math across Markdown tables/assertions, CSVs, and XLSX spreadsheets
+verify-math path="docs":
+    python3 .agents/core-tools/scripts/verify_math.py "{{path}}"
+
+# Scan staged git changes for accidental API keys or private keys
+check-secrets:
+    bash .agents/core-tools/guards/block-secrets.sh --check-staged
+
+# Rebuild live visual Repo Harness X-Ray
+xray:
+    python3 .agents/core-tools/scripts/build_xray.py --repo . --out docs/harness-xray.html
+
+# Sync pinned universal skills & tools from compound-core (Q1 default)
+sync-core:
+    python3 .agents/core-tools/scripts/sync_core.py --repo . sync
+
+# Temporarily symlink core-* skills while actively editing compound-core
+dev-link-core:
+    python3 .agents/core-tools/scripts/sync_core.py --repo . dev-link
+
+# Check compound-core pin, sync mode, and file drift
+core-status:
+    python3 .agents/core-tools/scripts/sync_core.py --repo . status
+
+# Handoff #1 into dsh (manual baseline by default; pass '--run' for headless execution)
+handoff-dsh spec *args:
+    python3 .agents/core-tools/scripts/handoff_dsh.py --repo . --spec "{{spec}}" {{args}}
