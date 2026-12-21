@@ -1,6 +1,6 @@
 ---
 name: core-math-audit
-description: Deterministic Tier-1 math verification for spreadsheets (.xlsx, .csv) and analytical Markdown documents (.md) using verify_math.py.
+description: "Deterministic Tier-1 math verification for spreadsheets (.xlsx, .csv) and analytical Markdown documents (.md) using verify_math.py."
 ---
 
 # Generic Math Verification Layer (`core-math-audit`)

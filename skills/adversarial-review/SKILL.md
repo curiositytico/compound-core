@@ -1,6 +1,6 @@
 ---
 name: core-adversarial-review
-description: Fresh-context adversarial verification across all 3 tracks: Cross-Model Software Audit (max 3x bounce loop), Research Skeptic, and 3-Persona Prose Critique.
+description: "Fresh-context adversarial verification across all 3 tracks: Cross-Model Software Audit (max 3x bounce loop), Research Skeptic, and 3-Persona Prose Critique."
 ---
 
 # Adversarial Verification (`core-adversarial-review`)

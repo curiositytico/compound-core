@@ -1,6 +1,6 @@
 ---
 name: core-compound-reflect
-description: Execute Stage 5 Compounding using dual telemetry (dsh Trajectory View + Whiteboard Telemetry Digest) and the Two-Bucket Filter to upgrade local repos or compound-core.
+description: "Execute Stage 5 Compounding using dual telemetry (dsh Trajectory View + Whiteboard Telemetry Digest) and the Two-Bucket Filter to upgrade local repos or compound-core."
 ---
 
 # Stage 5 Compounding Ritual (`core-compound-reflect`)

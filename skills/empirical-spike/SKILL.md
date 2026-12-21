@@ -1,6 +1,6 @@
 ---
 name: core-empirical-spike
-description: Run live validation spikes, micro-benchmarks, CLI/API inspections, and primary-source fact-checking ledgers before writing specs, code, or analytical documents.
+description: "Run live validation spikes, micro-benchmarks, CLI/API inspections, and primary-source fact-checking ledgers before writing specs, code, or analytical documents."
 ---
 
 # Empirical Spike & Fact-Validation (`core-empirical-spike`)

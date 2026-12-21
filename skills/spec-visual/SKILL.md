@@ -1,6 +1,6 @@
 ---
 name: core-spec-visual
-description: Create right-sized specs and interactive Feynman Alignment Whiteboard maps with ? decisions, ! keystones, i glossary chips, and structured human feedback ingestion.
+description: "Create right-sized specs and interactive Feynman Alignment Whiteboard maps with ? decisions, ! keystones, i glossary chips, and structured human feedback ingestion."
 ---
 
 # Spec & Visual Alignment (`core-spec-visual`)

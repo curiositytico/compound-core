@@ -1,6 +1,6 @@
 ---
 name: core-project-bootstrap
-description: Bootstrap a new repository in ~5 minutes with Git hygiene, pinned compound-core sync, lean AGENTS.md, universal justfile, and live Harness X-Ray.
+description: "Bootstrap a new repository in ~5 minutes with Git hygiene, pinned compound-core sync, lean AGENTS.md, universal justfile, and live Harness X-Ray."
 ---
 
 # Day-0 Project Bootstrap (`core-project-bootstrap`)

@@ -169,6 +169,36 @@ class CompoundCoreTests(unittest.TestCase):
         self.assertEqual(r_deny.returncode, 0)  # Must exit 0 with explicit deny JSON per Antigravity contract!
         self.assertEqual(json.loads(r_deny.stdout)["decision"], "deny")
 
+    def test_skill_frontmatter_strict_yaml_and_engine_tailwind_url(self) -> None:
+        # 1. Tier-1 guard: prevent strict-YAML parser failures in dsh (e.g., unquoted ': ')
+        skill_files = sorted((CORE / "skills").glob("*/SKILL.md"))
+        self.assertGreaterEqual(len(skill_files), 7)
+        for sf in skill_files:
+            text = sf.read_text(encoding="utf-8")
+            self.assertTrue(text.startswith("---\n"), f"{sf} missing YAML frontmatter start")
+            parts = text.split("---", 2)
+            self.assertGreaterEqual(len(parts), 3, f"{sf} missing closing YAML frontmatter ---")
+            fm = parts[1].strip().splitlines()
+            kv = {}
+            for line in fm:
+                key, sep, val = line.partition(":")
+                self.assertEqual(sep, ":", f"{sf} invalid frontmatter line: {line}")
+                val = val.strip()
+                if ": " in val:
+                    self.assertTrue(
+                        (val.startswith('"') and val.endswith('"'))
+                        or (val.startswith("'") and val.endswith("'")),
+                        f"{sf} key '{key}' contains unquoted ': ' which breaks strict YAML parsers (dsh)!",
+                    )
+                kv[key.strip()] = val.strip("\"'")
+            self.assertEqual(kv.get("name"), f"core-{sf.parent.name}", f"{sf} name mismatch")
+            self.assertTrue(kv.get("description"), f"{sf} missing description")
+
+        # 2. Tier-1 guard: ensure Feynman Map Engine always uses the allowlisted gstatic Tailwind URL
+        engine_html = (CORE / "engine/feynman-map-engine.html").read_text(encoding="utf-8")
+        self.assertIn("https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js", engine_html)
+        self.assertNotIn("external_hosted/tailwindcss", engine_html)
+
 
 if __name__ == "__main__":
     unittest.main()

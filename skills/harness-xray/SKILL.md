@@ -1,6 +1,6 @@
 ---
 name: core-harness-xray
-description: Generate and audit docs/harness-xray.html to inspect AGENTS.md token budgets, synced core skills, local skills, hooks, and Tier-1 gates visually.
+description: "Generate and audit docs/harness-xray.html to inspect AGENTS.md token budgets, synced core skills, local skills, hooks, and Tier-1 gates visually."
 ---
 
 # Repo Harness X-Ray (`core-harness-xray`)
