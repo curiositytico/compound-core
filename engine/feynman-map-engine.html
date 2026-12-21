@@ -188,10 +188,24 @@
     #popover {
       position: fixed;
       z-index: 60;
-      width: 446px;
+      width: 480px;
       max-width: calc(100vw - 24px);
       box-shadow: 0 22px 54px rgba(0, 0, 0, 0.45);
     }
+    .diff-pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+    .diff-add { display: block; color: var(--success); background: color-mix(in srgb, var(--success) 10%, transparent); padding: 0 4px; }
+    .diff-del { display: block; color: var(--error); background: color-mix(in srgb, var(--error) 10%, transparent); padding: 0 4px; }
+    .diff-hunk { display: block; color: var(--primary); font-weight: 700; padding: 2px 4px 0; }
+    .diff-ctx { display: block; color: var(--muted-foreground); padding: 0 4px; }
     #modal-overlay {
       z-index: 90;
     }
@@ -267,9 +281,11 @@
 
       <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
         <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-linked-back" class="hidden px-3 py-1.5 rounded-lg border border-[var(--success)] text-[var(--success)] bg-[var(--background)] text-xs font-mono font-bold clickable">← Back</button>
           <button id="btn-big-back" class="hidden px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-mono font-bold clickable">← Back</button>
           <nav id="breadcrumbs" class="flex items-center gap-1.5 text-xs font-mono"></nav>
           <span id="map-badge" class="text-xs font-mono px-2 py-0.5 rounded bg-[var(--secondary)] border border-[var(--border)] text-[var(--muted-foreground)]"></span>
+          <div id="linked-maps-bar" class="flex flex-wrap items-center gap-1"></div>
         </div>
 
         <div id="guided-controls" class="flex items-center gap-1.5">
@@ -303,6 +319,7 @@
             </div>
             <h2 id="tc-title" class="text-base font-bold leading-snug"></h2>
             <p id="tc-body" class="text-sm text-[var(--muted-foreground)] leading-relaxed mt-1"></p>
+            <div id="tc-io" class="hidden mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs font-mono"></div>
           </div>
           <div id="tc-actions" class="flex flex-wrap items-center gap-2 pt-1"></div>
         </div>
@@ -458,6 +475,59 @@
       const parts = raw.split('_');
       return (parts.length > 1 ? parts[parts.length - 1] : raw).toUpperCase();
     }
+
+    function renderDiffHtml(rawDiff) {
+      if (!rawDiff) return '<div class="text-xs text-[var(--muted-foreground)]">No diff lines recorded.</div>';
+      const lines = String(rawDiff).split('\n').map(ln => {
+        const esc = escapeHtml(ln || ' ');
+        if (ln.startsWith('@@')) return `<span class="diff-hunk">${esc}</span>`;
+        if (ln.startsWith('+') && !ln.startsWith('+++')) return `<span class="diff-add">${esc}</span>`;
+        if (ln.startsWith('-') && !ln.startsWith('---')) return `<span class="diff-del">${esc}</span>`;
+        return `<span class="diff-ctx">${esc}</span>`;
+      }).join('');
+      return `<pre class="diff-pre">${lines}</pre>`;
+    }
+
+    function isSafeRelativeHtmlHref(href) {
+      if (!href || typeof href !== 'string') return false;
+      const clean = href.split('?')[0].split('#')[0].trim();
+      if (!clean || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) || clean.startsWith('//')) return false;
+      return clean.endsWith('.html');
+    }
+
+    function computeBackHref(targetHref) {
+      const curPath = window.location.pathname || '';
+      const curFile = curPath.split('/').pop() || (MAP_DATA.mapFile || 'index.html').split('/').pop();
+      const targetParts = String(targetHref || '').split('?')[0].split('/').filter(Boolean);
+      const depthDown = targetParts.filter(p => p !== '.' && p !== '..').length - 1;
+      const depthUp = targetParts.filter(p => p === '..').length;
+      if (depthDown > 0 && depthUp === 0) return `${'../'.repeat(depthDown)}${curFile}`;
+      if (depthUp > 0 && curPath) {
+        const curSegs = curPath.split('/').filter(Boolean);
+        if (curSegs.length > depthUp) return curSegs.slice(curSegs.length - depthUp - 1).join('/');
+      }
+      return curFile;
+    }
+
+    function navigateToLinkedMap(href, newTab) {
+      if (!isSafeRelativeHtmlHref(href)) return;
+      const backHref = computeBackHref(href);
+      const sep = href.includes('?') ? '&' : '?';
+      const fullUrl = `${href}${sep}from=${encodeURIComponent(backHref)}&fromLabel=${encodeURIComponent(MAP_DATA.rootLabel || MAP_DATA.title || 'Previous Map')}`;
+      trackEvent('linked_map_open', href, { newTab: Boolean(newTab) });
+      if (newTab) window.open(fullUrl, '_blank', 'noopener');
+      else window.location.href = fullUrl;
+    }
+
+    const RETURN_LINK = (() => {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        const f = sp.get('from');
+        const lbl = sp.get('fromLabel');
+        if (f && isSafeRelativeHtmlHref(f)) return { href: f, label: lbl || 'Previous Map' };
+      } catch {}
+      return null;
+    })();
 
     function renderRichText(raw) {
       if (!raw) return '';
@@ -847,6 +917,15 @@
         nav.appendChild(b);
       });
 
+      const linkedBack = document.getElementById('btn-linked-back');
+      if (RETURN_LINK && !persisted.zoomId) {
+        linkedBack.textContent = `← Back to ${RETURN_LINK.label}`;
+        linkedBack.classList.remove('hidden');
+        linkedBack.onclick = () => { window.location.href = RETURN_LINK.href; };
+      } else {
+        linkedBack.classList.add('hidden');
+      }
+
       const bigBack = document.getElementById('btn-big-back');
       if (persisted.zoomId) {
         const parentEntry = chain[chain.length - 2];
@@ -854,6 +933,19 @@
         bigBack.classList.remove('hidden');
       } else {
         bigBack.classList.add('hidden');
+      }
+
+      const lmBar = document.getElementById('linked-maps-bar');
+      const linkedList = Array.isArray(MAP_DATA.linkedMaps) ? MAP_DATA.linkedMaps : [];
+      if (!persisted.zoomId && linkedList.length) {
+        lmBar.innerHTML = linkedList.map(lm =>
+          `<button data-portal-href="${escapeHtml(lm.href)}" class="px-2 py-0.5 rounded border border-[var(--success)] text-[var(--success)] bg-[var(--background)] text-xs font-mono hover:opacity-90 clickable" title="Jump to linked mental model">↗ ${escapeHtml(lm.label)}</button>`
+        ).join('');
+        lmBar.querySelectorAll('[data-portal-href]').forEach(btn => {
+          btn.addEventListener('click', (e) => { e.stopPropagation(); navigateToLinkedMap(btn.dataset.portalHref, e.metaKey || e.ctrlKey); });
+        });
+      } else {
+        lmBar.innerHTML = '';
       }
 
       document.getElementById('map-badge').textContent = persisted.zoomId
@@ -1053,9 +1145,10 @@
               const targetName = `${view.label} > ${c.title}`;
               const isLiked = Boolean(persisted.likes[targetName]);
               const hasDetail = Boolean(c.detail);
+              const hasHref = Boolean(c.href && isSafeRelativeHtmlHref(c.href));
               const cls = c.kind === 'container'
                 ? 'card-container clickable'
-                : (c.kind === 'linked'
+                : (c.kind === 'linked' || hasHref
                   ? 'card-linked clickable'
                   : (hasDetail ? 'card-leaf clickable hover:border-[var(--primary)]' : 'card-leaf'));
               let markerHtml = '';
@@ -1074,7 +1167,8 @@
                      style="border-color:${c.kind === 'container' ? (c.color || 'var(--primary)') : ''}"
                      data-annotatable="${escapeHtml(targetName)}"
                      ${c.zoomTarget ? `data-zoom-target="${c.zoomTarget}"` : ''}
-                     ${!c.zoomTarget && hasDetail ? `data-card-detail="${viewId}::${cIdx}"` : ''}>
+                     ${!c.zoomTarget && hasHref ? `data-linked-href="${escapeHtml(c.href)}"` : ''}
+                     ${!c.zoomTarget && !hasHref && hasDetail ? `data-card-detail="${viewId}::${cIdx}"` : ''}>
                   <div class="space-y-1.5">
                     <div class="flex items-center justify-between gap-1.5">
                       <span class="text-xs font-mono px-2 py-0.5 rounded bg-[var(--secondary)]" style="color:${c.color || 'var(--primary)'}">${renderRichText(c.tag || '')}</span>
@@ -1089,7 +1183,13 @@
                     <h4 class="text-sm font-bold text-[var(--foreground)]">${escapeHtml(c.title)}</h4>
                     <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${renderRichText(c.body)}</p>
                   </div>
-                  ${c.zoomTarget ? `<div class="text-xs font-mono font-semibold pt-1 border-t border-[var(--border)]" style="color:${c.color || 'var(--primary)'}">${c.kind === 'linked' ? '↗ Open Linked Map' : '⊕ Dive Deeper →'}</div>` : (hasDetail ? `<div class="text-xs font-mono font-semibold pt-1 border-t border-[var(--border)] text-[var(--primary)]">ⓘ Explain Deeper</div>` : '')}
+                  ${c.zoomTarget
+                    ? `<div class="text-xs font-mono font-semibold pt-1 border-t border-[var(--border)]" style="color:${c.color || 'var(--primary)'}">⊕ Dive Deeper →</div>`
+                    : (hasHref
+                      ? `<div class="flex items-center justify-between text-xs font-mono font-semibold pt-1 border-t border-[var(--border)] text-[var(--success)]"><span>↗ Open Linked Map</span><button data-linked-newtab="${escapeHtml(c.href)}" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] clickable" title="Open in new tab">↗ Tab</button></div>`
+                      : (hasDetail
+                        ? `<div class="text-xs font-mono font-semibold pt-1 border-t border-[var(--border)] text-[var(--primary)]">${c.detail.diff ? 'ⓘ Explain Deeper · +/− Diff' : 'ⓘ Explain Deeper'}</div>`
+                        : ''))}
                 </div>`;
             }).join('')}
           </div>
@@ -1099,6 +1199,18 @@
         el.addEventListener('click', (e) => {
           if (e.target.closest('[data-inline-btype],[data-like-target],[data-quick-pin],.gloss-chip') || runtime.toolMode === 'sketch') return;
           zoomTo(el.dataset.zoomTarget, 'in');
+        });
+      });
+      vp.querySelectorAll('[data-linked-newtab]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          navigateToLinkedMap(btn.dataset.linkedNewtab, true);
+        });
+      });
+      vp.querySelectorAll('[data-linked-href]').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('[data-inline-btype],[data-like-target],[data-quick-pin],[data-linked-newtab],.gloss-chip') || runtime.toolMode === 'sketch') return;
+          navigateToLinkedMap(el.dataset.linkedHref, e.metaKey || e.ctrlKey);
         });
       });
       vp.querySelectorAll('[data-card-detail]').forEach(el => {
@@ -1123,6 +1235,20 @@
       document.getElementById('tc-driver').textContent = `${ep.driver || ''} · ${ep.badge || ''}`;
       document.getElementById('tc-title').textContent = ep.title;
       document.getElementById('tc-body').innerHTML = renderRichText(ep.teach);
+
+      const ioBox = document.getElementById('tc-io');
+      if (ep.io && (ep.io.input || ep.io.transform || ep.io.output || ep.io.humanReview)) {
+        ioBox.classList.remove('hidden');
+        ioBox.innerHTML = [
+          ep.io.input ? `<div class="rounded border border-[var(--border)] bg-[var(--card)] px-2 py-1"><span class="text-[var(--chart-2)] font-bold">IN:</span> ${renderRichText(ep.io.input)}</div>` : '',
+          ep.io.transform ? `<div class="rounded border border-[var(--border)] bg-[var(--card)] px-2 py-1"><span class="text-[var(--primary)] font-bold">TRANSFORM:</span> ${renderRichText(ep.io.transform)}</div>` : '',
+          ep.io.output ? `<div class="rounded border border-[var(--border)] bg-[var(--card)] px-2 py-1"><span class="text-[var(--success)] font-bold">OUT:</span> ${renderRichText(ep.io.output)}</div>` : '',
+          ep.io.humanReview ? `<div class="rounded border border-[var(--border)] bg-[var(--card)] px-2 py-1"><span class="text-[var(--warning)] font-bold">HUMAN REVIEWS:</span> ${renderRichText(ep.io.humanReview)}</div>` : ''
+        ].join('');
+      } else {
+        ioBox.classList.add('hidden');
+        ioBox.innerHTML = '';
+      }
 
       const likeTarget = `Step: ${ep.short}`;
       const tcLike = document.getElementById('tc-like-btn');
@@ -1215,8 +1341,9 @@
         if (d.what) tabs.push({ key: 'what', label: 'What It Does', html: `<p class="text-sm leading-relaxed">${renderRichText(d.what)}</p>` });
         if (d.why) tabs.push({ key: 'why', label: 'Why It Works', html: `<p class="text-sm leading-relaxed">${renderRichText(d.why)}</p>` });
         if (d.how) tabs.push({ key: 'how', label: 'How To Use', html: `<p class="text-sm leading-relaxed">${renderRichText(d.how)}</p>` });
+        if (d.diff) tabs.push({ key: 'diff', label: '+/− Diff', html: renderDiffHtml(d.diff) });
         if (!tabs.length) return;
-        const lockedH = precalculateMaxBodyHeight(tabs.map(t => t.html));
+        const lockedH = Math.min(260, precalculateMaxBodyHeight(tabs.map(t => t.html)));
         let activeTab = tabs[0].key;
 
         const drawDetail = () => {

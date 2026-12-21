@@ -30,6 +30,18 @@ smoke-dsh-patch:
 xray:
     python3 scripts/build_xray.py --repo . --core . --out docs/harness-xray.html
 
+# Compile any visual map JSON into a self-contained Feynman Alignment Map HTML
+render-map data out:
+    python3 engine/render_map.py --data "{{data}}" --out "{{out}}"
+
+# Scan deterministic repository architecture skeleton or compile docs/architecture.html
+arch-map out="docs/architecture.html":
+    python3 scripts/build_arch.py --repo . --core . --out "{{out}}"
+
+# Build deterministic Visual Change Review Map from a git revision range (e.g. v1.2.2..v1.3.0)
+review-map range="HEAD~1..HEAD" out="docs/reviews/latest.review.html":
+    python3 scripts/build_diff_map.py --repo . --core . --range "{{range}}" --out "{{out}}"
+
 # Day-0 bootstrap a new spoke repository pinned to this compound-core
 bootstrap target_dir project_name:
     python3 scripts/bootstrap_project.py --core . --target "{{target_dir}}" --name "{{project_name}}"

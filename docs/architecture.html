@@ -1,0 +1,2119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>compound-core — System Architecture &amp; Commodity Flow</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    .hidden { display: none !important; }
+    body {
+      background-color: var(--background);
+      color: var(--foreground);
+      font-family: inherit;
+      margin: 0;
+      padding: 10px 14px;
+      min-height: 100vh;
+    }
+    .clickable { cursor: pointer; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    @keyframes zoomInAnim { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+    @keyframes zoomOutAnim { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: scale(1); } }
+    @keyframes popIn { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .anim-zoom-in { animation: zoomInAnim 0.30s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-zoom-out { animation: zoomOutAnim 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-pop { animation: popIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    @keyframes dashFlow { to { stroke-dashoffset: -36; } }
+    @keyframes badgeBreath { 0%,100% { filter: drop-shadow(0 0 2px currentColor); } 50% { filter: drop-shadow(0 0 8px currentColor); } }
+    @keyframes miniFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+
+    .flow-path { fill: none; stroke-width: 2.6; stroke-dasharray: 7 5; stroke-linecap: round; opacity: 0.24; transition: opacity 0.3s ease; }
+    .flow-path.active { opacity: 1; stroke-width: 3.4; animation: dashFlow 1.15s linear infinite; filter: drop-shadow(0 0 5px currentColor); }
+    .flow-path.visited { opacity: 0.6; stroke-dasharray: none; }
+    .return-loop-path { fill: none; stroke-width: 2.3; stroke-dasharray: 6 4; opacity: 0.32; transition: opacity 0.3s ease; }
+    .return-loop-path.active { opacity: 1; stroke-width: 2.8; animation: dashFlow 1.3s linear infinite; filter: drop-shadow(0 0 4px currentColor); }
+
+    .svg-node { cursor: pointer; transition: opacity 0.25s ease; }
+    .svg-node.future { opacity: 0.45; }
+    .svg-node.visited { opacity: 0.85; }
+    .svg-node.active { opacity: 1; }
+    .svg-node .node-box { transition: stroke-width 0.2s ease, filter 0.2s ease; }
+    .svg-node.active .node-box { stroke-width: 2.6; filter: drop-shadow(0 0 9px var(--primary)); }
+    .svg-node:hover .node-box { stroke: var(--primary); }
+
+    .svg-badge { cursor: pointer; }
+    .svg-badge.pulsing { animation: badgeBreath 2.3s ease-in-out infinite; }
+    .mini-stream { stroke-dasharray: 6 4; animation: dashFlow 1.1s linear infinite; }
+    .mini-float { animation: miniFloat 2.1s ease-in-out infinite; }
+
+    .inline-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.9em;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--secondary);
+      border: 1px solid var(--border);
+      color: var(--foreground);
+    }
+
+    .gloss-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      border-bottom: 1.5px dotted var(--primary);
+      color: var(--foreground);
+      font-weight: 600;
+      cursor: help;
+      padding: 0 1px;
+      transition: color 0.15s ease;
+    }
+    .gloss-chip:hover { color: var(--primary); }
+    .gloss-i {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-style: italic;
+      font-family: Georgia, serif;
+      background: var(--secondary);
+      border: 1px solid var(--primary);
+      color: var(--primary);
+      line-height: 1;
+    }
+
+    .card-container { position: relative; border-style: solid; }
+    .card-container::before {
+      content: "";
+      position: absolute;
+      inset: 5px -4px -5px 4px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      z-index: -1;
+      opacity: 0.85;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .card-container:hover::before { transform: translate(2px, 2px); border-color: var(--primary); }
+    .card-linked { border: 1.5px dashed var(--success) !important; background: color-mix(in srgb, var(--success) 5%, var(--card)); }
+    .card-leaf { border: 1px solid var(--border); background: var(--background); }
+
+    .hover-actions {
+      opacity: 0;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+      transform: translateY(-2px);
+    }
+    .annotatable-card:hover .hover-actions,
+    .annotatable-card:focus-within .hover-actions,
+    .hover-actions.has-like { opacity: 1; transform: translateY(0); }
+
+    .like-chip[data-liked="true"] {
+      border-color: var(--success) !important;
+      background: color-mix(in srgb, var(--success) 14%, var(--card)) !important;
+      color: var(--success) !important;
+    }
+
+    .stage-wrap { position: relative; }
+    #sketch-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 30;
+      pointer-events: none;
+    }
+    #pin-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 35;
+    }
+    .pin-marker {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      min-width: 24px;
+      height: 24px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--primary);
+      color: var(--primary-foreground);
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid var(--background);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    .pin-marker:hover { transform: translate(-50%, -50%) scale(1.14); }
+    .pin-marker.shape-pin { background: var(--warning); color: #0d1117; }
+
+    .tool-btn[data-active="true"] {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+      font-weight: 700;
+    }
+    .tab-pill[data-active="true"] {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+      font-weight: 700;
+    }
+    .stamp-btn[data-active="true"] {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+      font-weight: 700;
+    }
+
+    #selection-pill {
+      position: fixed;
+      z-index: 68;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+    }
+    #ctx-menu {
+      position: fixed;
+      z-index: 75;
+      min-width: 245px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+    }
+    #popover {
+      position: fixed;
+      z-index: 60;
+      width: 480px;
+      max-width: calc(100vw - 24px);
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.45);
+    }
+    .diff-pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+    .diff-add { display: block; color: var(--success); background: color-mix(in srgb, var(--success) 10%, transparent); padding: 0 4px; }
+    .diff-del { display: block; color: var(--error); background: color-mix(in srgb, var(--error) 10%, transparent); padding: 0 4px; }
+    .diff-hunk { display: block; color: var(--primary); font-weight: 700; padding: 2px 4px 0; }
+    .diff-ctx { display: block; color: var(--muted-foreground); padding: 0 4px; }
+    #modal-overlay {
+      z-index: 90;
+    }
+    #measure-host {
+      position: fixed;
+      visibility: hidden;
+      pointer-events: none;
+      width: 406px;
+      left: -9999px;
+      top: 0;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+  </style>
+</head>
+<body>
+  <div id="measure-host"></div>
+
+  <div id="app" class="max-w-[1160px] mx-auto space-y-2.5">
+    <header data-annotatable="Header Bar" class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg border border-[var(--border)] bg-[var(--card)] flex items-center justify-center shrink-0">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2.1">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 text-xs font-mono tracking-wider uppercase text-[var(--primary)]">
+            <span id="hdr-kicker">Feynman Alignment Whiteboard v2.2</span>
+            <span id="save-pill" class="text-[var(--success)] lowercase font-normal">· state saved</span>
+          </div>
+          <h1 id="hdr-title" class="text-base font-bold leading-tight truncate">Alignment Map</h1>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="btn-theme-toggle" class="hidden px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-mono clickable">☀ Light</button>
+        <div class="flex items-center bg-[var(--card)] border border-[var(--border)] rounded-lg p-0.5 gap-0.5">
+          <button id="tool-explore" data-active="true" class="tool-btn px-2.5 py-1 rounded-md border border-transparent text-xs font-mono clickable">Explore</button>
+          <button id="tool-sketch" data-active="false" class="tool-btn px-2.5 py-1 rounded-md border border-transparent text-xs font-mono clickable">✎ Sketch</button>
+        </div>
+        <button id="btn-overall-feedback" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-mono font-semibold clickable flex items-center gap-1.5">
+          <span>💬 Overall Feedback</span>
+          <span id="feedback-badge" class="opacity-90">(0)</span>
+        </button>
+      </div>
+    </header>
+
+    <div id="sketch-bar" class="hidden rounded-lg border border-[var(--warning)] bg-[var(--card)] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="font-bold text-[var(--warning)]">✎ Shape Mode:</span>
+        <div class="flex items-center gap-1 bg-[var(--background)] border border-[var(--border)] rounded-md p-0.5">
+          <button data-shape="rect" class="shape-tool-btn px-2 py-0.5 rounded text-xs clickable bg-[var(--primary)] text-[var(--primary-foreground)] font-bold">▭ Rect</button>
+          <button data-shape="ellipse" class="shape-tool-btn px-2 py-0.5 rounded text-xs clickable text-[var(--muted-foreground)]">◯ Ellipse</button>
+          <button data-shape="freehand" class="shape-tool-btn px-2 py-0.5 rounded text-xs clickable text-[var(--muted-foreground)]">✎ Freehand</button>
+        </div>
+        <span class="text-[var(--muted-foreground)]">Drag on the canvas — comment/delete dialog opens automatically.</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button data-ink="var(--warning)" data-inkname="Amber" class="ink-btn w-5 h-5 rounded-full border-2 border-[var(--foreground)] clickable" style="background: var(--warning);" title="Amber"></button>
+        <button data-ink="var(--error)" data-inkname="Coral" class="ink-btn w-5 h-5 rounded-full border border-[var(--border)] clickable" style="background: var(--error);" title="Coral"></button>
+        <button data-ink="var(--primary)" data-inkname="Blue" class="ink-btn w-5 h-5 rounded-full border border-[var(--border)] clickable" style="background: var(--primary);" title="Blue"></button>
+        <button id="btn-undo-sketch" class="px-2 py-1 rounded border border-[var(--border)] hover:border-[var(--foreground)] clickable">Undo</button>
+        <button id="btn-clear-sketch" class="px-2 py-1 rounded border border-[var(--border)] hover:border-[var(--error)] clickable">Clear</button>
+        <button id="btn-exit-sketch" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold clickable">Done</button>
+      </div>
+    </div>
+
+    <div id="stage" class="stage-wrap rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 space-y-2.5">
+      <div id="alignment-bar" data-annotatable="Alignment Progress Bar" class="rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2"></div>
+      <div id="changelog-banner" data-annotatable="Round Changelog" class="hidden rounded-lg border border-[var(--primary)] bg-[var(--background)] px-3 py-2 text-xs font-mono"></div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-linked-back" class="hidden px-3 py-1.5 rounded-lg border border-[var(--success)] text-[var(--success)] bg-[var(--background)] text-xs font-mono font-bold clickable">← Back</button>
+          <button id="btn-big-back" class="hidden px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-mono font-bold clickable">← Back</button>
+          <nav id="breadcrumbs" class="flex items-center gap-1.5 text-xs font-mono"></nav>
+          <span id="map-badge" class="text-xs font-mono px-2 py-0.5 rounded bg-[var(--secondary)] border border-[var(--border)] text-[var(--muted-foreground)]"></span>
+          <div id="linked-maps-bar" class="flex flex-wrap items-center gap-1"></div>
+        </div>
+
+        <div id="guided-controls" class="flex items-center gap-1.5">
+          <button id="btn-prev" class="px-3 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs font-mono hover:border-[var(--primary)] clickable">← Prev</button>
+          <span id="step-counter" class="text-xs font-mono tabular-nums px-2 text-[var(--muted-foreground)]">1 / 1</span>
+          <button id="btn-next" class="px-3 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-mono font-semibold clickable">Next →</button>
+        </div>
+      </div>
+
+      <div id="journey-rail" data-annotatable="Journey Progress Rail" class="space-y-1.5">
+        <div class="h-1.5 w-full rounded-full bg-[var(--background)] overflow-hidden border border-[var(--border)]">
+          <div id="journey-fill" class="h-full rounded-full transition-all duration-300" style="width: 20%; background: var(--primary);"></div>
+        </div>
+        <div id="journey-dots" class="flex flex-wrap items-center justify-between gap-1 text-xs font-mono"></div>
+      </div>
+
+      <div id="viewport" class="relative min-h-[160px]"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 pt-1 border-t border-[var(--border)]">
+        <div id="teaching-card" data-annotatable="Step Summary" class="annotatable-card relative lg:col-span-7 rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 flex flex-col justify-between gap-1.5">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+              <div class="flex items-center gap-2">
+                <span id="tc-step" class="text-xs font-mono font-bold px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]"></span>
+                <span id="tc-driver" class="text-xs font-mono text-[var(--muted-foreground)]"></span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button id="tc-like-btn" class="like-chip px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-mono clickable" title="Like / Keep doing">👍</button>
+                <button id="tc-pin-btn" class="px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] text-xs font-mono clickable" title="Comment on this step">💬</button>
+              </div>
+            </div>
+            <h2 id="tc-title" class="text-base font-bold leading-snug"></h2>
+            <p id="tc-body" class="text-sm text-[var(--muted-foreground)] leading-relaxed mt-1"></p>
+            <div id="tc-io" class="hidden mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs font-mono"></div>
+          </div>
+          <div id="tc-actions" class="flex flex-wrap items-center gap-2 pt-1"></div>
+        </div>
+
+        <div id="lab-card" data-annotatable="Concept Micro-Animation" class="annotatable-card relative lg:col-span-5 rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span id="lab-title" class="text-xs font-mono uppercase tracking-wider text-[var(--primary)] font-semibold"></span>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-replay-lab" class="text-xs font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)] clickable">↻ Replay</button>
+              <button id="lab-pin-btn" class="text-xs font-mono text-[var(--muted-foreground)] hover:text-[var(--primary)] clickable" title="Comment on animation">💬</button>
+            </div>
+          </div>
+          <div id="lab-canvas" class="w-full h-[112px] flex items-center justify-center"></div>
+        </div>
+      </div>
+
+      <svg id="sketch-svg" aria-hidden="true"></svg>
+      <div id="pin-layer"></div>
+    </div>
+
+    <footer data-annotatable="Footer Shortcuts" class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-[var(--muted-foreground)] px-1">
+      <div>Right-Click anywhere · Highlight text · Hover cards for 👍 / 💬 · ✎ Rect / Ellipse / Freehand</div>
+      <div>Keyboard: <span class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">←</span> <span class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">→</span> step · <span class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">Esc</span> close / back</div>
+    </footer>
+  </div>
+
+  <div id="selection-pill" class="hidden rounded-lg border border-[var(--primary)] bg-[var(--card)] px-2.5 py-1.5 flex items-center gap-2 text-xs font-mono">
+    <span id="selection-preview" class="text-[var(--muted-foreground)] max-w-[180px] truncate"></span>
+    <button id="btn-quote-comment" class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold clickable">💬 Comment</button>
+  </div>
+
+  <div id="ctx-menu" class="hidden rounded-xl border border-[var(--border)] bg-[var(--card)] p-1.5 text-xs font-mono space-y-0.5">
+    <div id="ctx-target-label" class="px-2.5 py-1 text-[var(--muted-foreground)] border-b border-[var(--border)] truncate"></div>
+    <button id="ctx-like" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--secondary)] text-[var(--success)] font-semibold clickable">👍 Like / Keep Doing</button>
+    <button id="ctx-add-pin" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--secondary)] text-[var(--foreground)] font-semibold clickable">💬 Add Pinned Comment here</button>
+    <button id="ctx-stamp-explain" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--secondary)] text-[var(--primary)] clickable">? Quick-Stamp: Explain Deeper</button>
+    <button id="ctx-stamp-risk" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--secondary)] text-[var(--warning)] clickable">⚠ Quick-Stamp: Flag Risk</button>
+    <button id="ctx-stamp-simplify" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--secondary)] text-[var(--muted-foreground)] clickable">✂ Quick-Stamp: Simplify</button>
+    <button id="ctx-sketch" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--secondary)] text-[var(--foreground)] border-t border-[var(--border)] mt-0.5 pt-1.5 clickable">✎ Draw Shape (Rect / Ellipse)</button>
+  </div>
+
+  <div id="popover" class="hidden rounded-xl border border-[var(--border)] bg-[var(--card)] p-4"></div>
+
+  <div id="modal-overlay" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center p-4">
+    <div id="modal-box" class="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3"></div>
+  </div>
+
+  <script>
+    const INJECTED_PAYLOAD = {"glossary": {"tier-1": {"term": "Tier 1 · Deterministic Enforcement", "short": "Compilers, linters, tests, math scripts — 0 LLM tokens, 100% enforced.", "definition": "Strongest rung on the Compounding Ladder (not a security tier). Rules enforced mechanically outside the LLM by compilers, test suites, shell guards, or math verifiers.", "example": "`cargo clippy -- -D warnings`, `just check`, or `verify_math.py`.", "source": "Compound Core · Compounding Ladder"}, "tier-2": {"term": "Tier 2 · Portable Agent Skills", "short": "On-demand `SKILL.md` playbooks (~100 tok metadata when idle).", "definition": "AAIF open-standard procedural packages under `.agents/skills/<name>/SKILL.md` discovered natively with progressive disclosure by both Antigravity and `dsh`.", "example": "`.agents/skills/core-adversarial-review/SKILL.md` synced via `just sync-core`.", "source": "Compound Core · Dual-Harness Architecture"}, "tier-3": {"term": "Tier 3 · Scoped Repo Context", "short": "Lean root + nested `AGENTS.md` orientation maps (~80–150 lines).", "definition": "Always-on repository navigation files providing exact commands, directory layout, and hard invariants without bloating the context window.", "example": "Root `AGENTS.md` (under 24 KB Antigravity cap) + optional nested `crates/parser/AGENTS.md`.", "source": "Compound Core · Context Engineering"}, "default-fail": {"term": "Default-FAIL Contract", "short": "Every acceptance criterion starts UNVERIFIED until concrete proof passes.", "definition": "Prevents premature agent completion by requiring empirical proof — passing `just check` output, live spike logs, primary citations, or verified screenshots.", "example": "No PR merges until `just check` exits 0 and fresh-context verification passes.", "source": "Compound Core · Verification Oracles"}, "frozen-seam": {"term": "Frozen Interface Seam", "short": "Locked schema or trait contract required before spawning parallel worktrees.", "definition": "Single-threaded execution is the default. Parallel `dsh` worktrees unlock ONLY when `spec.md` locks an explicit interface boundary between independent modules.", "example": "Frozen JSON schema or Rust trait shared between `crates/core/` and `web/`.", "source": "Compound Core · Q2 Parallelism Rule"}, "two-bucket": {"term": "Two-Bucket Compounding Filter", "short": "Domain lessons stay LOCAL; universal process upgrades promote to CORE.", "definition": "Prevents cross-project pollution while letting independent Software, Investigation, and Analytical repos continuously strengthen `compound-core`.", "example": "App regression tests stay local; a better `verify_math.py` check promotes to `compound-core`.", "source": "Compound Core · Stage 5 Compounding"}, "seatbelt": {"term": "macOS Seatbelt Sandbox (dsh)", "short": "OS-level fail-closed workspace confinement during autonomous builds.", "definition": "`dsh` isolates shell commands inside `@deepseek-ai/dsh-sandbox-local` (`workspace-write` mode), allowing fast autonomous iteration without risking host files.", "example": "`dsh --profile headless --permission-mode workspace-write ...`", "source": "Compound Core · dsh Adapter"}, "worktree": {"term": "Isolated Git Worktree", "short": "Separate linked checkout under `.agents/worktrees/` for parallel agents.", "definition": "Allows two agents to build independent modules concurrently on separate branches without colliding on the same working tree. Always listed in `.gitignore`.", "example": "`.agents/worktrees/feat-parser` and `.agents/worktrees/feat-ui`.", "source": "Compound Core · Day-0 Hygiene"}, "aaif": {"term": "AAIF Open Agent Standards", "short": "Tool-portable `AGENTS.md` + `.agents/skills/*/SKILL.md` conventions.", "definition": "Linux Foundation Agentic AI Foundation conventions enabling ~85–90% of your harness to run unchanged across Antigravity, `dsh`, and future coding harnesses.", "example": "One `.agents/skills/core-math-audit/SKILL.md` loaded natively by both Antigravity and `dsh`.", "source": "Compound Core · Rule of Two"}, "comprehension-debt": {"term": "Comprehension Debt", "short": "Human mental model falling behind AI-generated code or analysis.", "definition": "Occurs when humans passively accept large AI outputs without building real understanding. Mitigated via progressive visual specs, `?`/`!` alignment gates, and telemetry.", "example": "Reviewing an interactive Feynman Alignment Map before approving an 800-line change.", "source": "Compound Core · Human Context Engineering"}}, "mapData": {"mapId": "compound-core-architecture", "round": 1, "revision": "v1.4.0", "kicker": "Living System Architecture · Digital Commodity Lifecycle", "title": "compound-core — System Architecture & Commodity Flow", "rootLabel": "compound-core Architecture", "mapFile": "docs/architecture.html", "linkedMaps": [{"label": "Harness X-Ray", "href": "harness-xray.html"}, {"label": "Review: v1.3.0", "href": "reviews/v1.3.0.review.html"}, {"label": "Spoke: Spec 001", "href": "../smoke-test-demo/docs/specs/001-smoke-test.map.html"}], "lanes": [{"label": "HUMAN ALIGNMENT", "sub": "Specs, Reviews & Sign-off", "color": "var(--primary)"}, {"label": "HUB · CORE ENGINE", "sub": "Skills, Templates & Map Engine", "color": "var(--chart-2)"}, {"label": "EXECUTION BUS", "sub": "Git · Antigravity · dsh Seatbelt", "color": "var(--chart-3)"}, {"label": "TIER-1 ORACLES", "sub": "0-Token Deterministic Proof", "color": "var(--success)"}], "questions": {"q1": {"id": "q1", "ep": 3, "shortTitle": "4-Quadrant Map Architecture", "question": "Does this 4-map interconnected architecture (Spec → Architecture → Change Review → Harness X-Ray) cover your full Human–AI alignment loop?", "context": "Every quadrant uses the exact same `feynman-map-engine.html` engine with Round-Aware State, L1/L2 zoom, clickable Diff/Detail popovers, and seamless `?from=` cross-document linking.", "extended": "Try clicking the green `↗` linked map portals in the top bar or inside zoom views (`Harness X-Ray`, `Review: v1.3.0`, `Spoke: Spec 001`) to test jumping between mental models and returning via `← Back`.", "recommendation": "Adopt this 4-quadrant linked map system as the standard production loop for your first real project.", "why": "Eliminates Comprehension Debt before building (Specs), during system onboarding (Architecture), before merging (Change Reviews), and when auditing AI plumbing (Harness X-Ray)."}}, "keystones": {"k1": {"id": "k1", "ep": 0, "title": "Every Stage Has an Explicit Artifact Baton + Human Check", "summary": "No stage advances on chat memory alone: every transition converts a concrete Git input into a verified output with a clear human review gate.", "why": "Makes the workflow identical whether the Digital Commodity is Rust/React software (Track B), an investigation/ADR (Track A), or a financial model/memo (Track C).", "breaks": "Skipping explicit stage outputs causes context drift, hallucinated requirements, and unreviewable diffs."}, "k2": {"id": "k2", "ep": 3, "title": "Hybrid Ground-Truth Maps (Zero Hallucinated Architecture or Diffs)", "summary": "Deterministic Tier-1 scanners (`build_xray.py`, `build_arch.py`, `build_diff_map.py`) extract factual files and `+`/`-` hunks first; agents only enrich the teaching layer.", "why": "An agent can never accidentally hide a modified file, invent a deleted module, or fabricate a diff summary.", "breaks": "Pure LLM prose summaries create silent blind spots during code review and rot within days."}, "k3": {"id": "k3", "ep": 4, "title": "Hub-and-Spoke Compounding Without Cross-Project Pollution", "summary": "`compound-core` holds universal process, skills, guards, and the map engine; spoke repos pull pinned versions via `just sync-core` while keeping domain logic strictly local.", "why": "Every bug caught in one project (like strict YAML parsing in `dsh` or modal z-index in Chrome) upgrades every future project in 1 second.", "breaks": "Copy-pasting ad-hoc prompts across projects means you re-solve the same harness bugs forever."}}, "episodes": [{"id": "st1", "short": "1 · Frame", "title": "Stage 1 · Frame: Raw Idea → Aligned Visual Spec Packet", "driver": "Human + Antigravity (`core-spec-visual`)", "badge": "Before Mutating Code", "color": "var(--primary)", "lane": 0, "nodeTitle": "1 · Frame Spec", "nodeSub": "spec.md + Map", "teach": "Turn a fuzzy goal into a Right-Sized Spec (`docs/specs/NNN.md`) + interactive Feynman Alignment Map (`NNN.map.html`) with `?` decisions, `!` keystones, and frozen interface seams (`Q2`) before writing a single line of production code.", "io": {"input": "Raw goal, user problem, or Track A ADR", "transform": "`core-spec-visual` + `render_map.py` builds interactive spec", "output": "Committed `docs/specs/NNN.md` + `NNN.map.html`", "humanReview": "Resolve `?` decisions, verify `!` keystones, lock Non-Goals & seam"}, "labTitle": "RAW IDEA → ALIGNED VISUAL SPEC", "labSteps": [{"label": "Idea / ADR", "sub": "Input", "color": "var(--muted-foreground)"}, {"label": "Map + ? / !", "sub": "Align", "color": "var(--primary)"}, {"label": "Git Spec", "sub": "Locked ✓", "color": "var(--success)"}], "keystoneId": "k1", "zoomId": "z_stage1"}, {"id": "st2", "short": "2 · Explore", "title": "Stage 2 · Explore: Unknowns → Empirical Proof & Spikes", "driver": "Track A (`core-empirical-spike`)", "badge": "Retire Risk First", "color": "var(--chart-2)", "lane": 1, "nodeTitle": "2 · Explore", "nodeSub": "Spikes + Ledger", "teach": "Never build on assumptions or training memory. Run isolated read-only recon, 20–50 line live validation scripts (`spikes/`), CLI flag checks, or primary-source fact ledgers — leaving untested claims tagged `[UNVERIFIED]`.", "io": {"input": "Knowns/Unknowns Charter (`docs/research/NNN.md`)", "transform": "`core-empirical-spike` runs live scripts + Skeptic pass", "output": "Measured benchmark / Evidence Ledger / `docs/adr/NNN.md`", "humanReview": "Verify real command outputs & citations before committing ADR"}, "labTitle": "UNKNOWNS → EMPIRICAL PROOF", "labSteps": [{"label": "Unknowns", "sub": "Charter", "color": "var(--warning)"}, {"label": "Live Spike", "sub": "CLI / Data", "color": "var(--chart-2)"}, {"label": "ADR Proof", "sub": "Verified ✓", "color": "var(--success)"}], "zoomId": "z_stage2"}, {"id": "st3", "short": "3 · Produce", "title": "Stage 3 · Produce: Committed Spec → Verified Feature Branch", "driver": "3 Handoff Lanes (Subagent · dsh --auto · Mac App)", "badge": "Git Bus + Tier-1", "color": "var(--chart-3)", "lane": 2, "nodeTitle": "3 · Produce", "nodeSub": "3 Handoff Lanes", "teach": "Execute cleanly from committed Git truth across **3 zero-lock-in lanes**: (A) Fresh Antigravity subagent on another model, (B) Direct headless `dsh --auto` inside Seatbelt, or (C) Interactive `DeepSeek Harness.app` / `dsh web` — iterating against `just check` until green.", "io": {"input": "Committed `spec.md` + `AGENTS.md` + `core-*` skills", "transform": "TDD build / draft inside sandbox until `just check` exits 0", "output": "Clean feature branch / draft artifact + green `just check`", "humanReview": "Zero babysitting during build; wait for Stage 4 Review Map"}, "labTitle": "SPEC → 3 EXECUTION LANES → GREEN GATE", "labSteps": [{"label": "Git Spec", "sub": "Cold Pickup", "color": "var(--chart-2)"}, {"label": "AGY / dsh", "sub": "Sandbox TDD", "color": "var(--chart-3)"}, {"label": "just check", "sub": "Exit 0 ✓", "color": "var(--success)"}], "labLoop": {"fromIdx": 2, "toIdx": 1, "label": "Tier-1 Auto-Fix", "color": "var(--success)"}, "zoomId": "z_stage3"}, {"id": "st4", "short": "4 · Verify", "title": "Stage 4 · Verify & Visual Change Review: Branch → Human Sign-Off", "driver": "Oracles + `core-adversarial-review` + `core-change-review`", "badge": "Visual Diff + Max 3×", "color": "var(--success)", "lane": 3, "nodeTitle": "4 · Verify & Review", "nodeSub": "Oracles + Diff Map", "teach": "Combine **Tier-1 Oracles** (`cargo clippy/test`, `verify_math.py`, `block-secrets.sh`), **Fresh Adversarial Audit** (Code Auditor / Skeptic / 3-Persona Prose Critique), and a committed **Visual Change Review Map** (`docs/reviews/<ref>.review.html`) with exact `+`/`-` diff hunks for a calm 3-minute Human Merge!", "io": {"input": "Feature branch + `git diff` + Tier-1 test logs", "transform": "`build_diff_map.py` + `core-adversarial-review` + `core-change-review`", "output": "Committed `docs/reviews/<ref>.review.html` + merged `main`", "humanReview": "Walk through visual diff hunks, check `!` risks, sign off `? Merge`"}, "labTitle": "DIFF + ORACLES → VISUAL REVIEW → MERGE", "labSteps": [{"label": "git diff", "sub": "Ground Truth", "color": "var(--primary)"}, {"label": "Review Map", "sub": "+/− Hunks", "color": "var(--warning)"}, {"label": "Merge ✓", "sub": "3-Min Signoff", "color": "var(--success)"}], "labLoop": {"fromIdx": 1, "toIdx": 0, "label": "Defect Bounce (max 3x)", "color": "var(--error)"}, "questionId": "q1", "keystoneId": "k2", "zoomId": "z_stage4"}, {"id": "st5", "short": "5 · Compound", "title": "Stage 5 · Compound: Telemetry & Lessons → Upgraded Hub (`v+1`)", "driver": "Dual Telemetry + Two-Bucket Filter (`core-compound-reflect`)", "badge": "Every Cycle Improves Hub", "color": "var(--warning)", "lane": 1, "nodeTitle": "5 · Compound", "nodeSub": "Hub v+1 → Sync", "teach": "Inspect BOTH machine telemetry (`dsh web` Trajectory View) and human telemetry (Whiteboard Digest). Route lessons through the [[two-bucket|Two-Bucket Filter]], climb the Compounding Ladder to Tier 1 whenever possible, tag `compound-core`, and run `just sync-core` across spokes.", "io": {"input": "Whiteboard Feedback Export + `dsh` trajectories + bugs caught", "transform": "`core-compound-reflect` → Two-Bucket Filter → Tier-1 test", "output": "New `compound-core` tag (`v1.x.y`) synced via `.agents/core.lock`", "humanReview": "Confirm Hub `just check` passes & spoke `just sync-core` shows 0 drift"}, "labTitle": "DUAL TELEMETRY → HUB UPGRADE → ALL SPOKES", "labSteps": [{"label": "Telemetry", "sub": "Human + dsh", "color": "var(--primary)"}, {"label": "Core v+1", "sub": "Tier-1 Guard", "color": "var(--warning)"}, {"label": "sync-core", "sub": "All Repos ✓", "color": "var(--success)"}], "keystoneId": "k3", "zoomId": "z_stage5"}], "returnLoops": [{"fromEp": 3, "toEp": 2, "label": "Audit Return (max 3x)", "color": "var(--error)"}], "views": {"z_stage1": {"id": "z_stage1", "mapFile": "docs/architecture.html", "parent": null, "epIdx": 0, "label": "1 · Frame", "title": "Stage 1 Components: Framing & Visual Alignment", "subtitle": "How raw ideas become unambiguous, bite-sized visual specifications.", "cards": [{"id": "a1_engine", "title": "Feynman Map Engine (`engine/`)", "tag": "1,100-line Zero-Build HTML", "color": "var(--primary)", "kind": "leaf", "body": "`feynman-map-engine.html` + `render_map.py` powers all 4 map quadrants (Spec, Architecture, Change Review, X-Ray).", "detail": {"what": "Self-contained HTML/JS engine with L0 swimlane, L1/L2 zoom, zero-jitter popovers, glossary back-stack, syntax-colored `+/− Diff` tab, Commodity I/O bar, Round-Aware State, Sketch Shapes, Telemetry, and Linked Map portals.", "why": "Agents only author compact JSON payloads — upgrading the engine once in `compound-core` upgrades every visual artifact in every project.", "how": "Compile any map JSON via `just render-map <data.json> <out.html>`."}}, {"id": "a1_templates", "title": "Starter Templates (`templates/`)", "tag": "5 Standard Packets", "color": "var(--chart-2)", "kind": "leaf", "body": "`AGENTS.md.tmpl`, `justfile.tmpl`, `spec.md.tmpl`, `charter.md.tmpl`, and `adr.md.tmpl`.", "detail": {"what": "Pre-structured Markdown and `justfile` templates enforcing Goal, Non-Goals, Q2 Frozen Seam, and Default-FAIL criteria.", "why": "Prevents blank-page inconsistency and embeds the 3-Lane Handoff & Day-0 conventions from Commit #1.", "how": "Stamped automatically into every new repository by `scripts/bootstrap_project.py`."}}, {"id": "a1_link_spec", "title": "Live Example: Spoke Spec 001", "tag": "Cross-Repo Portal", "color": "var(--success)", "kind": "linked", "href": "../smoke-test-demo/docs/specs/001-smoke-test.map.html", "body": "Jump directly into `smoke-test-demo`'s compiled Visual Spec 001 (with automatic `← Back` return)."}]}, "z_stage2": {"id": "z_stage2", "mapFile": "docs/architecture.html", "parent": null, "epIdx": 1, "label": "2 · Explore", "title": "Stage 2 Components: Track A Discovery & Living Architecture", "subtitle": "Empirical proof before assumptions — plus automated architecture grounding.", "cards": [{"id": "a2_spike", "title": "Empirical Spike Skill (`core-empirical-spike`)", "tag": "Track A · Proof", "color": "var(--chart-2)", "kind": "leaf", "body": "Mandates runnable CLI/API spikes and primary-source fact ledgers before locking specs or prose.", "detail": {"what": "Playbook at `skills/empirical-spike/SKILL.md` governing charters, read-only recon, 20–50 line spikes, and `[UNVERIFIED]` tagging.", "why": "Every major catch in our own build (`dsh` profiles, `--patch` flag ordering, credentials plugin) came directly from empirical validation.", "how": "Ask either agent: `Use core-empirical-spike to validate X before writing the spec.`"}}, {"id": "a2_arch", "title": "Architecture Scanner (`build_arch.py` + `core-arch-map`)", "tag": "Option 1B Hybrid", "color": "var(--primary)", "kind": "leaf", "body": "Scans real directories, line counts, docstrings, and sibling visual maps into a factual skeleton.", "detail": {"what": "`scripts/build_arch.py` extracts real repo structure and discovers linked HTML maps; `skills/arch-map/SKILL.md` guides semantic flow enrichment.", "why": "Prevents architecture doc rot by anchoring every map in live repository files.", "how": "Run `just arch-map` (0-token scan) or enrich `docs/architecture.map.json` + `just render-map`."}}, {"id": "a2_xray_link", "title": "Live Map: compound-core Harness X-Ray", "tag": "Linked Model", "color": "var(--success)", "kind": "linked", "href": "harness-xray.html", "body": "Jump into `compound-core`'s own live Harness X-Ray inspecting `AGENTS.md`, 9 core skills, and `just` recipes."}]}, "z_stage3": {"id": "z_stage3", "mapFile": "docs/architecture.html", "parent": null, "epIdx": 2, "label": "3 · Produce", "title": "Stage 3 Components: Portable Execution & Thin Adapters", "subtitle": "~85–90% zero-adapter AAIF core + ~10–15% thin Antigravity & dsh adapters.", "cards": [{"id": "a3_handoff", "title": "Handoff Orchestrator (`handoff_dsh.py`)", "tag": "3 Handoff Lanes", "color": "var(--chart-3)", "kind": "leaf", "body": "Validates clean Git state, `.agents/worktrees/` hygiene, Q2 seam mode, and max-3× loop cap; supports `--auto` headless run.", "detail": {"what": "Pre-flight safety wrapper supporting (A) DeepSeek Harness.app, (B) `dsh web`, and (C) `just handoff-dsh <spec> --auto` headless execution.", "why": "Allows Antigravity to trigger `dsh` directly with zero human copy-paste while enforcing fail-safe loop caps.", "how": "Run `just handoff-dsh docs/specs/NNN.md` (preview) or add `--auto` (direct Seatbelt execution)."}}, {"id": "a3_adapters", "title": "Thin Harness Adapters (`adapters/`)", "tag": "Antigravity + dsh", "color": "var(--primary)", "kind": "leaf", "body": "`adapters/antigravity/hooks.json` (`PreToolUse` secret guard) & `adapters/dsh/cordis.patch.yml` (credentials + timeouts + pruner).", "detail": {"what": "Isolated vendor-specific config files (~10% of the repo) empirically validated against both Antigravity docs and local `dsh 0.3.0-rc.3`.", "why": "Keeps all 9 skills and all Python tooling 100% tool-portable with zero vendor lock-in.", "how": "Validated automatically on every `just check` via `just smoke-dsh-patch` and JSON checks."}}, {"id": "a3_guards", "title": "Deterministic Shell Guards (`guards/`)", "tag": "0-Token Hygiene", "color": "var(--error)", "kind": "leaf", "body": "`block-secrets.sh` (credential & destructive-command blocker) and `compact-output.sh` (passing build-log compressor).", "detail": {"what": "Two mechanical bash guards protecting repo safety and agent context window efficiency.", "why": "Compresses 100-line passing compiler outputs into 1 line (`✓ PASSED`) while printing bounded head+tail context on failure.", "how": "Wired into `.agents/hooks.json` and `just check`."}}]}, "z_stage4": {"id": "z_stage4", "mapFile": "docs/architecture.html", "parent": null, "epIdx": 3, "label": "4 · Verify & Review", "title": "Stage 4 Components: Oracles, Adversarial Audit & Visual Diff Reviews", "subtitle": "Mechanical verification + fresh-context critique + committed human visual sign-off.", "cards": [{"id": "a4_math", "title": "Generic Math Oracle (`verify_math.py`)", "tag": "Zero-Dep Stdlib", "color": "var(--success)", "kind": "leaf", "body": "Audits `.xlsx` (OOXML XML), `.csv`, and `.md` pipe tables + safe-AST `<!-- math-check: ... -->` assertions.", "detail": {"what": "Deterministic quantitative verifier running on stock Python 3 stdlib across both spreadsheets and narrative documents.", "why": "Catches silent `#DIV/0!`, `#REF!`, wrong table totals, and broken document ratios at 0 LLM tokens.", "how": "Run `just verify-math` (automatically executed inside `just check`)."}}, {"id": "a4_diff", "title": "Visual Change Review (`build_diff_map.py` + `core-change-review`)", "tag": "Option 2B Hybrid", "color": "var(--warning)", "kind": "leaf", "body": "Extracts real `git diff` hunks into interactive review maps committed under `docs/reviews/`.", "detail": {"what": "`scripts/build_diff_map.py` classifies changed files by architectural layer and embeds exact `+`/`-` hunks inside clickable popovers; `core-change-review` adds semantic context & `? Sign-Off`.", "why": "Turns 3-minute Human Merge into a visual, zero-blind-spot alignment checkpoint archived permanently in Git.", "how": "Run `just review-map main..HEAD docs/reviews/<pr>.review.html`."}}, {"id": "a4_review_link", "title": "Live Example: v1.3.0 Change Review Map", "tag": "Linked Model", "color": "var(--success)", "kind": "linked", "href": "reviews/v1.3.0.review.html", "body": "Click to walk through the real `v1.2.2..v1.3.0` diff visually — complete with syntax-colored `+`/`-` hunks!"}]}, "z_stage5": {"id": "z_stage5", "mapFile": "docs/architecture.html", "parent": null, "epIdx": 4, "label": "5 · Compound", "title": "Stage 5 Components: Hub Distribution, Self-Tests & Telemetry", "subtitle": "How learnings from any project safely upgrade the entire factory.", "cards": [{"id": "a5_sync", "title": "Hub → Spoke Distribution (`sync_core.py` + `bootstrap_project.py`)", "tag": "Q1 Pinned Sync", "color": "var(--primary)", "kind": "leaf", "body": "Copies pinned `core-*` skills & tools with SHA-256 drift detection (`.agents/core.lock`) plus optional `dev-link` toggle.", "detail": {"what": "Bootstraps new repos in 5 seconds and synchronizes tagged `compound-core` releases into all active spokes without touching local skills.", "why": "Guarantees reproducible, offline-safe project setups while enabling 1-command Hub upgrades (`just sync-core`).", "how": "Run `just bootstrap <dir> <name>` (new repo) or `just sync-core` / `just core-status` (existing spoke)."}}, {"id": "a5_tests", "title": "Core Self-Test Suite (`tests/test_core.py`)", "tag": "6 Tier-1 Test Suites", "color": "var(--success)", "kind": "leaf", "body": "Guards math verification, bootstrap/sync drift, max-3× handoff caps, secret hook contracts, strict YAML frontmatter, diff/arch builders, and engine invariants.", "detail": {"what": "Every real bug discovered during our sessions (`dsh` strict YAML, `--patch` flag order, Chrome Tailwind URL, modal z-index, stale localStorage) is now permanently locked down as a Tier-1 unit test.", "why": "Ensures `compound-core` only ever moves forward — zero regressions across versions.", "how": "Run `just check` inside `compound-core` before tagging any new release."}}, {"id": "a5_spoke_xray", "title": "Live Example: smoke-test-demo Harness X-Ray", "tag": "Cross-Repo Portal", "color": "var(--success)", "kind": "linked", "href": "../smoke-test-demo/docs/harness-xray.html", "body": "Jump across repos into `smoke-test-demo`'s live Harness X-Ray to see a synced spoke in action."}]}}}};
+
+    // =========================================================================
+    // STANDALONE SAFARI / CHROME AUTO-THEME (UNTOUCHED INSIDE ANTIGRAVITY)
+    // =========================================================================
+    (function setupStandaloneThemeIfNeeded() {
+      const probe = getComputedStyle(document.documentElement).getPropertyValue('--background').trim();
+      if (probe) return;
+      const style = document.createElement('style');
+      style.textContent = `
+        html[data-standalone="dark"] {
+          --background: #0d1117; --card: #161b22; --border: #30363d;
+          --foreground: #e6edf3; --muted-foreground: #8b949e;
+          --primary: #58a6ff; --primary-foreground: #0d1117;
+          --secondary: #21262d; --secondary-foreground: #e6edf3;
+          --success: #3fb950; --warning: #d29922; --error: #f85149;
+          --chart-1: #58a6ff; --chart-2: #22d3ee; --chart-3: #a371f7; --chart-4: #f0883e;
+          color-scheme: dark;
+        }
+        html[data-standalone="light"] {
+          --background: #f6f8fa; --card: #ffffff; --border: #d0d7de;
+          --foreground: #1f2328; --muted-foreground: #59636e;
+          --primary: #0969da; --primary-foreground: #ffffff;
+          --secondary: #eaeef2; --secondary-foreground: #1f2328;
+          --success: #1a7f37; --warning: #9a6700; --error: #cf222e;
+          --chart-1: #0969da; --chart-2: #0891b2; --chart-3: #7c3aed; --chart-4: #c2410c;
+          color-scheme: light;
+        }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 14px; }
+      `;
+      document.head.appendChild(style);
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.standalone = prefersDark ? 'dark' : 'light';
+      const btn = document.getElementById('btn-theme-toggle');
+      btn.classList.remove('hidden');
+      btn.textContent = prefersDark ? '☀ Light' : '☾ Dark';
+      btn.addEventListener('click', () => {
+        const next = document.documentElement.dataset.standalone === 'dark' ? 'light' : 'dark';
+        document.documentElement.dataset.standalone = next;
+        btn.textContent = next === 'dark' ? '☀ Light' : '☾ Dark';
+      });
+    })();
+
+    const FALLBACK_DATA = {
+      glossary: {},
+      mapData: {
+        mapId: 'empty-template',
+        kicker: 'Feynman Alignment Whiteboard v2.2',
+        title: 'Untitled Alignment Map',
+        rootLabel: 'Overview',
+        mapFile: 'map.json',
+        lanes: [
+          { label: 'LAYER 1', sub: 'Primary', color: 'var(--primary)' },
+          { label: 'LAYER 2', sub: 'Secondary', color: 'var(--success)' },
+          { label: 'LAYER 3', sub: 'Support', color: 'var(--chart-3)' }
+        ],
+        questions: {},
+        keystones: {},
+        episodes: [
+          {
+            id: 'e0', short: 'Step 1', title: 'Sample Step', driver: 'Engine Template',
+            badge: 'Ready', color: 'var(--primary)', lane: 0,
+            nodeTitle: 'Sample Node', nodeSub: 'Click to inspect',
+            teach: 'Pass a JSON payload into `engine/render_map.py` to compile any feature spec or Harness X-Ray into this interactive engine.',
+            labTitle: 'SAMPLE MICRO-LAB',
+            labSteps: [{ label: 'JSON Data', sub: 'map.json', color: 'var(--primary)' }, { label: 'Engine', sub: 'render_map.py', color: 'var(--success)' }],
+            zoomId: 'z0'
+          }
+        ],
+        returnLoops: [],
+        views: {
+          z0: {
+            id: 'z0', mapFile: 'map.json', parent: null, epIdx: 0, label: 'Sample Detail',
+            title: 'Zoomed Detail View', subtitle: 'Domain summary goes here.',
+            cards: [{ id: 'c1', title: 'Sample Card', tag: 'Leaf', color: 'var(--primary)', kind: 'leaf', body: 'Replace with real domain items.' }]
+          }
+        }
+      }
+    };
+
+    const PAYLOAD = INJECTED_PAYLOAD || FALLBACK_DATA;
+    const GLOSSARY = PAYLOAD.glossary || {};
+    const MAP_DATA = PAYLOAD.mapData || FALLBACK_DATA.mapData;
+
+    document.getElementById('hdr-kicker').textContent = MAP_DATA.kicker || 'Feynman Alignment Whiteboard v2.2';
+    document.getElementById('hdr-title').textContent = MAP_DATA.title || 'Alignment Map';
+
+    const QUICK_STAMPS = [
+      { id: 'like', label: '👍 Love This' },
+      { id: 'explain', label: '? Explain Deeper' },
+      { id: 'risk', label: '⚠ Flag Risk' },
+      { id: 'simplify', label: '✂ Simplify' },
+      { id: 'disagree', label: '✕ Disagree' }
+    ];
+
+    const DEFAULT_OVERALL_MD = MAP_DATA.overallTemplate || `### General Thoughts\n- \n\n### Risks / Gaps / Tweaks\n- \n\n### Deep Dives Requested\n- `;
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function formatBadgeId(id, explicitLabel) {
+      if (explicitLabel) return String(explicitLabel);
+      const raw = String(id || '').trim();
+      const parts = raw.split('_');
+      return (parts.length > 1 ? parts[parts.length - 1] : raw).toUpperCase();
+    }
+
+    function renderDiffHtml(rawDiff) {
+      if (!rawDiff) return '<div class="text-xs text-[var(--muted-foreground)]">No diff lines recorded.</div>';
+      const lines = String(rawDiff).split('\n').map(ln => {
+        const esc = escapeHtml(ln || ' ');
+        if (ln.startsWith('@@')) return `<span class="diff-hunk">${esc}</span>`;
+        if (ln.startsWith('+') && !ln.startsWith('+++')) return `<span class="diff-add">${esc}</span>`;
+        if (ln.startsWith('-') && !ln.startsWith('---')) return `<span class="diff-del">${esc}</span>`;
+        return `<span class="diff-ctx">${esc}</span>`;
+      }).join('');
+      return `<pre class="diff-pre">${lines}</pre>`;
+    }
+
+    function isSafeRelativeHtmlHref(href) {
+      if (!href || typeof href !== 'string') return false;
+      const clean = href.split('?')[0].split('#')[0].trim();
+      if (!clean || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(clean) || clean.startsWith('//')) return false;
+      return clean.endsWith('.html');
+    }
+
+    function computeBackHref(targetHref) {
+      const curPath = window.location.pathname || '';
+      const curFile = curPath.split('/').pop() || (MAP_DATA.mapFile || 'index.html').split('/').pop();
+      const targetParts = String(targetHref || '').split('?')[0].split('/').filter(Boolean);
+      const depthDown = targetParts.filter(p => p !== '.' && p !== '..').length - 1;
+      const depthUp = targetParts.filter(p => p === '..').length;
+      if (depthDown > 0 && depthUp === 0) return `${'../'.repeat(depthDown)}${curFile}`;
+      if (depthUp > 0 && curPath) {
+        const curSegs = curPath.split('/').filter(Boolean);
+        if (curSegs.length > depthUp) return curSegs.slice(curSegs.length - depthUp - 1).join('/');
+      }
+      return curFile;
+    }
+
+    function navigateToLinkedMap(href, newTab) {
+      if (!isSafeRelativeHtmlHref(href)) return;
+      const backHref = computeBackHref(href);
+      const sep = href.includes('?') ? '&' : '?';
+      const fullUrl = `${href}${sep}from=${encodeURIComponent(backHref)}&fromLabel=${encodeURIComponent(MAP_DATA.rootLabel || MAP_DATA.title || 'Previous Map')}`;
+      trackEvent('linked_map_open', href, { newTab: Boolean(newTab) });
+      if (newTab) window.open(fullUrl, '_blank', 'noopener');
+      else window.location.href = fullUrl;
+    }
+
+    const RETURN_LINK = (() => {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        const f = sp.get('from');
+        const lbl = sp.get('fromLabel');
+        if (f && isSafeRelativeHtmlHref(f)) return { href: f, label: lbl || 'Previous Map' };
+      } catch {}
+      return null;
+    })();
+
+    function renderRichText(raw) {
+      if (!raw) return '';
+      let out = escapeHtml(raw);
+      out = out.replace(/\[\[([a-z0-9-]+)\|([^\]]+)\]\]/g, (_, gid, label) =>
+        `<span class="gloss-chip" data-gloss="${gid}"><span>${label}</span><span class="gloss-i">i</span></span>`
+      );
+      out = out.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+      out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      return out;
+    }
+
+    // =========================================================================
+    // ROUND-AWARE STATE + FIRST-CLASS ACCURATE TELEMETRY
+    // =========================================================================
+    const STORAGE_KEY = `feynman-whiteboard:${MAP_DATA.mapId}`;
+    const MAP_ROUND = Number(MAP_DATA.round || 1);
+    const MAP_REV_KEY = `${MAP_ROUND}:${MAP_DATA.revision || ''}`;
+
+    function buildSeedState() {
+      return {
+        version: '2.2-mlp',
+        round: MAP_ROUND,
+        activeRevKey: MAP_REV_KEY,
+        changelogDismissedFor: null,
+        archivedRounds: [],
+        epIdx: 0,
+        zoomId: null,
+        decisions: {},
+        reviewedKeystones: {},
+        likes: {},
+        comments: [],
+        nextCommentId: 1,
+        sketchesByView: {},
+        nextSketchId: 1,
+        overallFeedbackMd: DEFAULT_OVERALL_MD,
+        telemetry: { sessionStartedAt: Date.now(), dwellMsByView: {}, visitCountsByView: {}, events: [] }
+      };
+    }
+
+    function loadPersistedState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && p.version === '2.2-mlp') {
+            p.archivedRounds = Array.isArray(p.archivedRounds) ? p.archivedRounds : [];
+            const validQ = MAP_DATA.questions || {};
+            const validK = new Set(Object.keys(MAP_DATA.keystones || {}));
+
+            // Carry forward decisions only when ID still exists AND question text wasn't rewritten
+            p.decisions = Object.fromEntries(
+              Object.entries(p.decisions || {}).filter(([qid, dec]) => {
+                if (!validQ[qid]) return false;
+                if (dec && dec.qText && dec.qText !== validQ[qid].question) return false;
+                return true;
+              })
+            );
+            p.reviewedKeystones = Object.fromEntries(
+              Object.entries(p.reviewedKeystones || {}).filter(([k]) => validK.has(k))
+            );
+
+            // Detect Round / Revision Rollover -> auto-archive prior round pins, shapes & overall notes!
+            const prevRev = p.activeRevKey || `${p.round || 1}:`;
+            if (prevRev !== MAP_REV_KEY) {
+              const prevShapes = Object.entries(p.sketchesByView || {}).flatMap(([vk, arr]) => arr.map(s => ({ vk, ...s })));
+              const prevNotes = (p.overallFeedbackMd && p.overallFeedbackMd.trim() !== DEFAULT_OVERALL_MD.trim())
+                ? p.overallFeedbackMd.trim() : '';
+              if ((p.comments && p.comments.length) || prevShapes.length || prevNotes) {
+                p.archivedRounds.push({
+                  round: p.round || 1,
+                  revKey: prevRev,
+                  archivedAt: new Date().toISOString(),
+                  comments: p.comments || [],
+                  sketches: prevShapes,
+                  overallFeedbackMd: prevNotes
+                });
+              }
+              p.comments = [];
+              p.sketchesByView = {};
+              p.overallFeedbackMd = DEFAULT_OVERALL_MD;
+              p.round = MAP_DATA.round ? MAP_ROUND : ((p.round || 1) + 1);
+              p.activeRevKey = MAP_REV_KEY;
+              p.changelogDismissedFor = null;
+              p.telemetry = p.telemetry || { sessionStartedAt: Date.now(), dwellMsByView: {}, visitCountsByView: {}, events: [] };
+              p.telemetry.events.push({
+                ts: new Date().toISOString(),
+                relSec: Number(((Date.now() - p.telemetry.sessionStartedAt) / 1000).toFixed(1)),
+                type: 'round_rollover',
+                view: 'L0_e0',
+                target: MAP_REV_KEY,
+                meta: { from: prevRev, archivedCount: p.archivedRounds.length }
+              });
+            }
+
+            if (p.zoomId && !(MAP_DATA.views && MAP_DATA.views[p.zoomId])) p.zoomId = null;
+            if (typeof p.epIdx !== 'number' || p.epIdx < 0 || p.epIdx >= MAP_DATA.episodes.length) p.epIdx = 0;
+            return p;
+          }
+        }
+      } catch {}
+      return buildSeedState();
+    }
+
+    let persisted = loadPersistedState();
+    const runtime = {
+      lastAnimDir: 'none', toolMode: 'explore', shapeTool: 'rect',
+      inkColor: 'var(--warning)', inkName: 'Amber', popoverStack: [],
+      motionToken: 0, pendingSelection: null, viewEnteredAt: Date.now(),
+      activeViewKeyForDwell: null
+    };
+
+    function currentViewKey() { return persisted.zoomId ? persisted.zoomId : `L0_e${persisted.epIdx}`; }
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted)); } catch {}
+      const pill = document.getElementById('save-pill');
+      if (pill) {
+        pill.textContent = '· saved ✓';
+        clearTimeout(runtime.saveFade);
+        runtime.saveFade = setTimeout(() => { pill.textContent = '· state saved'; }, 1200);
+      }
+    }
+
+    function flushDwell(isViewTransition) {
+      const now = Date.now();
+      const curKey = currentViewKey();
+      if (runtime.activeViewKeyForDwell) {
+        const dt = Math.min(300000, now - runtime.viewEnteredAt);
+        persisted.telemetry.dwellMsByView[runtime.activeViewKeyForDwell] =
+          (persisted.telemetry.dwellMsByView[runtime.activeViewKeyForDwell] || 0) + dt;
+      }
+      if (isViewTransition && curKey !== runtime.activeViewKeyForDwell) {
+        persisted.telemetry.visitCountsByView[curKey] = (persisted.telemetry.visitCountsByView[curKey] || 0) + 1;
+        runtime.activeViewKeyForDwell = curKey;
+      }
+      runtime.viewEnteredAt = now;
+    }
+
+    function trackEvent(type, target, meta) {
+      const now = Date.now();
+      persisted.telemetry.events.push({
+        ts: new Date(now).toISOString(),
+        relSec: Number(((now - persisted.telemetry.sessionStartedAt) / 1000).toFixed(1)),
+        type, view: currentViewKey(), target: target || null, meta: meta || undefined
+      });
+      if (persisted.telemetry.events.length > 600) persisted.telemetry.events = persisted.telemetry.events.slice(-600);
+      saveState();
+    }
+
+    function computeTelemetrySummary() {
+      flushDwell(false);
+      const evs = persisted.telemetry.events;
+      const totalSec = Math.max(1, Math.round((Date.now() - persisted.telemetry.sessionStartedAt) / 1000));
+      const revisitLoops = Object.values(persisted.telemetry.visitCountsByView).reduce((acc, c) => acc + Math.max(0, c - 1), 0);
+      const glossCounts = {};
+      evs.filter(e => e.type === 'glossary_click').forEach(e => { glossCounts[e.target] = (glossCounts[e.target] || 0) + 1; });
+      const stampCounts = {};
+      persisted.comments.forEach(c => (c.stamps || []).forEach(s => { stampCounts[s] = (stampCounts[s] || 0) + 1; }));
+      Object.values(persisted.sketchesByView).flat().forEach(s => (s.stamps || []).forEach(st => { stampCounts[st] = (stampCounts[st] || 0) + 1; }));
+      return {
+        totalSec, totalEvents: evs.length, revisitLoops, glossCounts, stampCounts,
+        dwellMsByView: persisted.telemetry.dwellMsByView,
+        totalPins: persisted.comments.length,
+        totalSketches: Object.values(persisted.sketchesByView).reduce((a, arr) => a + arr.length, 0),
+        totalLikes: Object.keys(persisted.likes).length
+      };
+    }
+
+    function precalculateMaxBodyHeight(htmlVariants) {
+      const host = document.getElementById('measure-host');
+      let maxH = 88;
+      htmlVariants.forEach(html => { host.innerHTML = html; if (host.offsetHeight > maxH) maxH = host.offsetHeight; });
+      host.innerHTML = '';
+      return maxH + 4;
+    }
+
+    // =========================================================================
+    // DATA-DRIVEN MICRO-LAB SVG GENERATOR (ZERO OVERLAP GUARANTEED)
+    // =========================================================================
+    function buildMiniLabSVG(ep) {
+      const steps = ep.labSteps || [];
+      if (!steps.length) {
+        return `<svg viewBox="0 0 360 116" class="w-full h-[112px]"><rect x="30" y="34" width="300" height="48" rx="10" fill="var(--card)" stroke="${ep.color || 'var(--primary)'}" stroke-width="1.8" /><text x="180" y="62" text-anchor="middle" font-size="12" font-weight="700" fill="var(--foreground)">${escapeHtml(ep.short)}</text></svg>`;
+      }
+      const n = Math.min(steps.length, 3);
+      const boxW = n === 2 ? 128 : 96;
+      const gap = n === 2 ? 64 : 26;
+      const totalW = n * boxW + (n - 1) * gap;
+      const startX = Math.round((360 - totalW) / 2);
+      const hasLoop = Boolean(ep.labLoop);
+      const boxY = hasLoop ? 46 : 34;
+
+      let parts = '';
+      for (let i = 0; i < n - 1; i++) {
+        const x1 = startX + i * (boxW + gap) + boxW;
+        const x2 = startX + (i + 1) * (boxW + gap);
+        const midY = boxY + 24;
+        parts += `<path d="M ${x1} ${midY} L ${x2} ${midY}" stroke="${steps[i + 1].color || 'var(--primary)'}" stroke-width="2.2" class="mini-stream" />`;
+      }
+
+      if (hasLoop && n >= 2) {
+        const fromIdx = Math.min(n - 1, ep.labLoop.fromIdx ?? 1);
+        const toIdx = Math.max(0, ep.labLoop.toIdx ?? 0);
+        const fx = startX + fromIdx * (boxW + gap) + Math.round(boxW / 2);
+        const tx = startX + toIdx * (boxW + gap) + Math.round(boxW / 2);
+        const col = ep.labLoop.color || 'var(--error)';
+        const midX = Math.round((fx + tx) / 2);
+        const pillW = Math.min(200, Math.max(110, (ep.labLoop.label || 'Loop').length * 7.5 + 20));
+        parts += `<path d="M ${fx} ${boxY - 2} C ${fx} 24, ${tx} 24, ${tx} ${boxY - 2}" stroke="${col}" stroke-width="2" class="mini-stream" fill="none" />`;
+        parts += `<rect x="${midX - Math.round(pillW / 2)}" y="4" width="${pillW}" height="20" rx="10" fill="var(--card)" stroke="${col}" stroke-width="1.3" />`;
+        parts += `<text x="${midX}" y="18" text-anchor="middle" font-size="12" font-weight="700" fill="${col}">${escapeHtml(ep.labLoop.label || 'Loop')}</text>`;
+      }
+
+      steps.slice(0, n).forEach((st, i) => {
+        const x = startX + i * (boxW + gap);
+        const cx = x + Math.round(boxW / 2);
+        const col = st.color || 'var(--primary)';
+        const floatCls = i === n - 1 ? 'mini-float' : '';
+        parts += `<g class="${floatCls}">
+          <rect x="${x}" y="${boxY}" width="${boxW}" height="48" rx="9" fill="var(--card)" stroke="${col}" stroke-width="1.8" />
+          <text x="${cx}" y="${boxY + 21}" text-anchor="middle" font-size="12" font-weight="700" fill="${col}">${escapeHtml(st.label)}</text>
+          <text x="${cx}" y="${boxY + 38}" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">${escapeHtml(st.sub || '')}</text>
+        </g>`;
+      });
+
+      return `<svg viewBox="0 0 360 116" class="w-full h-[112px]">${parts}</svg>`;
+    }
+
+    // =========================================================================
+    // LIVE ALIGNMENT PROGRESS BAR (INSIDE #stage -> LIKABLE & RIGHT-CLICKABLE!)
+    // =========================================================================
+    function renderAlignmentBar() {
+      const qKeys = Object.keys(MAP_DATA.questions || {});
+      const kKeys = Object.keys(MAP_DATA.keystones || {});
+      const tQ = qKeys.length, dQ = qKeys.filter(id => Boolean(persisted.decisions[id])).length;
+      const tK = kKeys.length, dK = kKeys.filter(id => Boolean(persisted.reviewedKeystones[id])).length;
+      const bar = document.getElementById('alignment-bar');
+
+      if (tQ === 0 && tK === 0) {
+        bar.classList.add('hidden');
+        return;
+      }
+      bar.classList.remove('hidden');
+
+      const allDone = dQ === tQ && dK === tK;
+      const barTarget = 'Alignment Progress Bar';
+      const isLiked = Boolean(persisted.likes[barTarget]);
+
+      if (allDone) {
+        bar.style.borderColor = 'var(--success)';
+        bar.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+            <div class="flex items-center gap-2 text-[var(--success)] font-bold">
+              <span class="w-2.5 h-2.5 rounded-full bg-[var(--success)] inline-block"></span>
+              <span>✓ 100% ALIGNED (${dK}/${tK} Keystones · ${dQ}/${tQ} Decisions)</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button class="like-chip px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-mono clickable" data-like-target="${barTarget}" data-liked="${isLiked}" title="Like">👍 ${isLiked ? 'Liked' : ''}</button>
+              <button class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-mono clickable" data-quick-pin="${barTarget}" title="Comment">💬</button>
+              <button id="bar-open-export" class="px-2.5 py-1 rounded-lg border border-[var(--success)] text-[var(--success)] bg-[var(--card)] font-semibold clickable">Export Feedback →</button>
+            </div>
+          </div>`;
+        document.getElementById('bar-open-export').addEventListener('click', () => openModal('feedback'));
+        return;
+      }
+
+      bar.style.borderColor = 'var(--border)';
+      const blocks = [];
+      if (tK > 0) {
+        blocks.push(`
+          <div class="flex items-center gap-3">
+            <div class="flex-1 space-y-1">
+              <div class="flex items-center justify-between text-xs font-mono">
+                <span class="font-bold" style="color:${dK === tK ? 'var(--success)' : 'var(--error)'}">! Keystones</span>
+                <span class="tabular-nums">${dK} / ${tK}</span>
+              </div>
+              <div class="h-1.5 rounded-full bg-[var(--card)] overflow-hidden border border-[var(--border)]">
+                <div class="h-full rounded-full transition-all duration-300" style="width:${Math.round((dK / tK) * 100)}%; background:${dK === tK ? 'var(--success)' : 'var(--error)'};"></div>
+              </div>
+            </div>
+            <button id="jump-next-k" class="px-2.5 py-1 rounded-lg border text-xs font-mono font-semibold clickable shrink-0" style="border-color:${dK === tK ? 'var(--success)' : 'var(--error)'}; color:${dK === tK ? 'var(--success)' : 'var(--error)'};">${dK === tK ? 'Done ✓' : 'Next ! →'}</button>
+          </div>`);
+      }
+      if (tQ > 0) {
+        blocks.push(`
+          <div class="flex items-center gap-3">
+            <div class="flex-1 space-y-1">
+              <div class="flex items-center justify-between text-xs font-mono">
+                <span class="font-bold" style="color:${dQ === tQ ? 'var(--success)' : 'var(--warning)'}">? Open Decisions</span>
+                <span class="tabular-nums">${dQ} / ${tQ}</span>
+              </div>
+              <div class="h-1.5 rounded-full bg-[var(--card)] overflow-hidden border border-[var(--border)]">
+                <div class="h-full rounded-full transition-all duration-300" style="width:${Math.round((dQ / tQ) * 100)}%; background:${dQ === tQ ? 'var(--success)' : 'var(--warning)'};"></div>
+              </div>
+            </div>
+            <button id="jump-next-q" class="px-2.5 py-1 rounded-lg border text-xs font-mono font-semibold clickable shrink-0" style="border-color:${dQ === tQ ? 'var(--success)' : 'var(--warning)'}; color:${dQ === tQ ? 'var(--success)' : 'var(--warning)'};">${dQ === tQ ? 'Done ✓' : 'Next ? →'}</button>
+          </div>`);
+      }
+      bar.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex-1 grid grid-cols-1 ${blocks.length > 1 ? 'md:grid-cols-2' : ''} gap-3 items-center min-w-[260px]">${blocks.join('')}</div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button class="like-chip px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-mono clickable" data-like-target="${barTarget}" data-liked="${isLiked}" title="Like">${isLiked ? '👍 Liked' : '👍'}</button>
+            <button class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-mono clickable" data-quick-pin="${barTarget}" title="Comment on progress bar">💬</button>
+          </div>
+        </div>`;
+
+      const jk = document.getElementById('jump-next-k');
+      if (jk) jk.addEventListener('click', (e) => {
+        e.stopPropagation(); runtime.toolMode = 'explore';
+        const nextK = kKeys.find(id => !persisted.reviewedKeystones[id]) || kKeys[0];
+        persisted.epIdx = MAP_DATA.keystones[nextK].ep || 0; persisted.zoomId = null; renderAll(false);
+        const anchor = document.querySelector(`.svg-badge[data-btype="keystone"][data-bid="${nextK}"]`);
+        if (anchor) openPopover('keystone', nextK, anchor, false);
+      });
+      const jq = document.getElementById('jump-next-q');
+      if (jq) jq.addEventListener('click', (e) => {
+        e.stopPropagation(); runtime.toolMode = 'explore';
+        const nextQ = qKeys.find(id => !persisted.decisions[id]) || qKeys[0];
+        persisted.epIdx = MAP_DATA.questions[nextQ].ep || 0; persisted.zoomId = null; renderAll(false);
+        const anchor = document.querySelector(`.svg-badge[data-btype="question"][data-bid="${nextQ}"]`);
+        if (anchor) openPopover('question', nextQ, anchor, false);
+      });
+    }
+
+    function renderChangelogBanner() {
+      const banner = document.getElementById('changelog-banner');
+      const items = Array.isArray(MAP_DATA.changelog) ? MAP_DATA.changelog : [];
+      if (!items.length || persisted.changelogDismissedFor === MAP_REV_KEY) {
+        banner.classList.add('hidden');
+        return;
+      }
+      banner.classList.remove('hidden');
+      const archivedN = (persisted.archivedRounds || []).length;
+      const expanded = Boolean(runtime.changelogExpanded);
+      banner.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 text-[var(--primary)] font-semibold">
+            <span>✨ Round ${persisted.round} Updated</span>
+            <span class="text-[var(--muted-foreground)] font-normal">· ${items.length} change(s) applied${archivedN ? ` · ${archivedN} prior round archived cleanly` : ''}</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-toggle-changelog" class="px-2 py-0.5 rounded border border-[var(--primary)] text-[var(--primary)] bg-[var(--card)] clickable">${expanded ? 'Hide Changes' : 'Verify Changes'}</button>
+            <button id="btn-dismiss-changelog" class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] bg-[var(--card)] clickable">Dismiss ✓</button>
+          </div>
+        </div>
+        ${expanded ? `<ul class="mt-2 pt-2 border-t border-[var(--border)] space-y-1 text-[var(--foreground)] font-sans text-xs list-disc pl-5">${items.map(it => `<li>${renderRichText(it)}</li>`).join('')}</ul>` : ''}`;
+      document.getElementById('btn-toggle-changelog').onclick = (e) => { e.stopPropagation(); runtime.changelogExpanded = !runtime.changelogExpanded; renderChangelogBanner(); };
+      document.getElementById('btn-dismiss-changelog').onclick = (e) => { e.stopPropagation(); persisted.changelogDismissedFor = MAP_REV_KEY; saveState(); renderChangelogBanner(); };
+    }
+
+    function updateHud() {
+      const totalShapes = Object.values(persisted.sketchesByView).reduce((a, b) => a + b.length, 0);
+      document.getElementById('feedback-badge').textContent = `(${persisted.comments.length + totalShapes + Object.keys(persisted.likes).length})`;
+      document.getElementById('tool-explore').dataset.active = String(runtime.toolMode === 'explore');
+      document.getElementById('tool-sketch').dataset.active = String(runtime.toolMode === 'sketch');
+      document.getElementById('sketch-bar').classList.toggle('hidden', runtime.toolMode !== 'sketch');
+      const sketchSvg = document.getElementById('sketch-svg');
+      const modalOpen = !document.getElementById('modal-overlay').classList.contains('hidden');
+      const sketchActive = runtime.toolMode === 'sketch' && !modalOpen;
+      sketchSvg.style.pointerEvents = sketchActive ? 'auto' : 'none';
+      sketchSvg.style.cursor = sketchActive ? 'crosshair' : 'default';
+      renderAlignmentBar();
+      renderChangelogBanner();
+    }
+
+    function renderNavigation() {
+      const nav = document.getElementById('breadcrumbs');
+      nav.innerHTML = '';
+      const rootLabel = MAP_DATA.rootLabel || 'Overview';
+      const chain = [{ id: null, label: rootLabel }];
+      let cursor = persisted.zoomId;
+      const stack = [];
+      while (cursor && MAP_DATA.views[cursor]) {
+        stack.unshift({ id: cursor, label: MAP_DATA.views[cursor].label });
+        cursor = MAP_DATA.views[cursor].parent;
+      }
+      chain.push(...stack);
+
+      chain.forEach((c, idx) => {
+        if (idx > 0) { const s = document.createElement('span'); s.className = 'text-[var(--muted-foreground)]'; s.textContent = '›'; nav.appendChild(s); }
+        const b = document.createElement('button');
+        b.className = idx === chain.length - 1 ? 'font-bold text-[var(--foreground)] cursor-default' : 'text-[var(--primary)] hover:underline clickable';
+        b.textContent = c.label;
+        if (idx < chain.length - 1) b.addEventListener('click', () => zoomTo(c.id, 'out'));
+        nav.appendChild(b);
+      });
+
+      const linkedBack = document.getElementById('btn-linked-back');
+      if (RETURN_LINK && !persisted.zoomId) {
+        linkedBack.textContent = `← Back to ${RETURN_LINK.label}`;
+        linkedBack.classList.remove('hidden');
+        linkedBack.onclick = () => { window.location.href = RETURN_LINK.href; };
+      } else {
+        linkedBack.classList.add('hidden');
+      }
+
+      const bigBack = document.getElementById('btn-big-back');
+      if (persisted.zoomId) {
+        const parentEntry = chain[chain.length - 2];
+        bigBack.textContent = `← Back to ${parentEntry.label}`;
+        bigBack.classList.remove('hidden');
+      } else {
+        bigBack.classList.add('hidden');
+      }
+
+      const lmBar = document.getElementById('linked-maps-bar');
+      const linkedList = Array.isArray(MAP_DATA.linkedMaps) ? MAP_DATA.linkedMaps : [];
+      if (!persisted.zoomId && linkedList.length) {
+        lmBar.innerHTML = linkedList.map(lm =>
+          `<button data-portal-href="${escapeHtml(lm.href)}" class="px-2 py-0.5 rounded border border-[var(--success)] text-[var(--success)] bg-[var(--background)] text-xs font-mono hover:opacity-90 clickable" title="Jump to linked mental model">↗ ${escapeHtml(lm.label)}</button>`
+        ).join('');
+        lmBar.querySelectorAll('[data-portal-href]').forEach(btn => {
+          btn.addEventListener('click', (e) => { e.stopPropagation(); navigateToLinkedMap(btn.dataset.portalHref, e.metaKey || e.ctrlKey); });
+        });
+      } else {
+        lmBar.innerHTML = '';
+      }
+
+      document.getElementById('map-badge').textContent = persisted.zoomId
+        ? (MAP_DATA.views[persisted.zoomId]?.mapFile || MAP_DATA.mapFile || 'map.json')
+        : (MAP_DATA.mapFile || 'map.json');
+      document.getElementById('guided-controls').classList.toggle('hidden', Boolean(persisted.zoomId));
+      document.getElementById('journey-rail').classList.toggle('hidden', Boolean(persisted.zoomId));
+      document.getElementById('step-counter').textContent = `${persisted.epIdx + 1} / ${MAP_DATA.episodes.length}`;
+    }
+
+    function renderJourneyRail() {
+      const eps = MAP_DATA.episodes;
+      document.getElementById('journey-fill').style.width = `${((persisted.epIdx + 1) / eps.length) * 100}%`;
+      const dots = document.getElementById('journey-dots');
+      dots.innerHTML = '';
+      eps.forEach((ep, idx) => {
+        const b = document.createElement('button');
+        b.className = `px-2.5 py-0.5 rounded-md border text-xs clickable transition ${
+          idx === persisted.epIdx ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-bold'
+          : (idx < persisted.epIdx ? 'border-[var(--success)] text-[var(--success)] bg-[var(--background)]'
+          : 'border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]')
+        }`;
+        b.textContent = ep.short;
+        b.addEventListener('click', () => { persisted.epIdx = idx; persisted.zoomId = null; closePopover(); trackEvent('step_jump', ep.id); renderAll(true); });
+        dots.appendChild(b);
+      });
+    }
+
+    // =========================================================================
+    // DYNAMIC L0 SWIMLANE SVG RENDERER
+    // =========================================================================
+    function renderL0Workflow(vp) {
+      const lanes = MAP_DATA.lanes && MAP_DATA.lanes.length ? MAP_DATA.lanes : [
+        { label: 'LAYER 1', sub: 'Primary', color: 'var(--primary)' },
+        { label: 'LAYER 2', sub: 'Execution', color: 'var(--chart-3)' },
+        { label: 'LAYER 3', sub: 'Verification', color: 'var(--success)' }
+      ];
+      const eps = MAP_DATA.episodes;
+      const hasLoops = Array.isArray(MAP_DATA.returnLoops) && MAP_DATA.returnLoops.length > 0;
+      const laneH = 66;
+      const laneGap = 8;
+      const topPad = hasLoops ? 36 : 14;
+      const bottomPad = 14;
+      const svgH = topPad + bottomPad + lanes.length * laneH + (lanes.length - 1) * laneGap;
+      const laneY = idx => topPad + idx * (laneH + laneGap);
+
+      const leftMargin = 166;
+      const rightPad = 24;
+      const usableW = 1120 - leftMargin - rightPad;
+      const nodeW = Math.min(182, Math.max(132, Math.floor((usableW - (eps.length - 1) * 28) / eps.length)));
+      const gapX = eps.length > 1 ? Math.floor((usableW - eps.length * nodeW) / (eps.length - 1)) : 0;
+
+      const nodePos = eps.map((ep, idx) => {
+        const li = Math.max(0, Math.min(lanes.length - 1, ep.lane ?? (idx % lanes.length)));
+        const x = leftMargin + idx * (nodeW + gapX);
+        const y = laneY(li) + 6;
+        return { x, y, w: nodeW, h: 54, cx: x + nodeW / 2, cy: y + 27, laneIdx: li };
+      });
+
+      const laneBg = lanes.map((ln, idx) => {
+        const y = laneY(idx);
+        const tint = idx % 2 === 0 ? 'rgba(88,166,255,0.05)' : 'rgba(163,113,247,0.05)';
+        return `<g data-annotatable="Lane: ${escapeHtml(ln.label)}">
+          <rect x="8" y="${y}" width="1104" height="${laneH}" rx="10" fill="${tint}" stroke="var(--border)" />
+          <rect x="8" y="${y}" width="5" height="${laneH}" rx="2.5" fill="${ln.color || 'var(--primary)'}" />
+          <text x="24" y="${y + 27}" font-size="12" font-weight="700" font-family="monospace" fill="${ln.color || 'var(--primary)'}">${escapeHtml(ln.label)}</text>
+          <text x="24" y="${y + 46}" font-size="12" fill="var(--muted-foreground)">${escapeHtml(ln.sub || '')}</text>
+        </g>`;
+      }).join('');
+
+      const pathsHtml = eps.slice(1).map((ep, i) => {
+        const prev = nodePos[i];
+        const curr = nodePos[i + 1];
+        const x1 = prev.x + prev.w, y1 = prev.cy;
+        const x2 = curr.x, y2 = curr.cy;
+        const mx = Math.round((x1 + x2) / 2);
+        const d = `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`;
+        const cls = (i + 1 === persisted.epIdx) ? 'active' : ((i + 1 < persisted.epIdx) ? 'visited' : '');
+        return `<path id="flow-p-${i + 1}" class="flow-path ${cls}" d="${d}" stroke="${ep.color || 'var(--primary)'}" />`;
+      }).join('');
+
+      const loopPathsHtml = [];
+      const loopLabelsHtml = [];
+      (MAP_DATA.returnLoops || []).forEach((lp) => {
+        const a = nodePos[lp.fromEp];
+        const b = nodePos[lp.toEp];
+        if (!a || !b) return;
+        const arcApexY = 14;
+        const d = `M ${a.cx} ${a.y} C ${a.cx} ${arcApexY}, ${b.cx} ${arcApexY}, ${b.cx} ${b.y}`;
+        const isActive = persisted.epIdx === lp.fromEp || persisted.epIdx === lp.toEp;
+        const midX = Math.round((a.cx + b.cx) / 2);
+        const col = lp.color || 'var(--error)';
+        const labelTxt = String(lp.label || 'Return Loop');
+        const pillW = Math.max(124, Math.ceil(labelTxt.length * 7.4) + 28);
+        const pillX = Math.max(12, Math.min(1108 - pillW, midX - Math.round(pillW / 2)));
+        const pillY = 4;
+        loopPathsHtml.push(`<path class="return-loop-path ${isActive ? 'active' : ''}" d="${d}" stroke="${col}" />`);
+        loopLabelsHtml.push(`<g data-annotatable="Loop: ${escapeHtml(labelTxt)}">
+          <rect x="${pillX}" y="${pillY}" width="${pillW}" height="22" rx="11" fill="var(--card)" stroke="${col}" stroke-width="1.5" />
+          <text x="${pillX + pillW / 2}" y="${pillY + 15}" text-anchor="middle" font-size="11" font-weight="700" font-family="monospace" fill="${col}">${escapeHtml(labelTxt)}</text>
+        </g>`);
+      });
+
+      const nodesHtml = eps.map((ep, idx) => {
+        const pos = nodePos[idx];
+        const stateCls = idx === persisted.epIdx ? 'active' : (idx < persisted.epIdx ? 'visited' : 'future');
+        const col = ep.color || 'var(--primary)';
+        const liked = Boolean(persisted.likes[`Node: ${ep.short}`]);
+
+        let badges = '';
+        let badgeRight = pos.x + pos.w - 4;
+        if (ep.questionId && MAP_DATA.questions[ep.questionId]) {
+          const qid = ep.questionId;
+          const qBadge = formatBadgeId(qid, MAP_DATA.questions[qid].label);
+          const resolved = Boolean(persisted.decisions[qid]);
+          const qLabel = resolved ? `✓ ${qBadge}` : `? ${qBadge}`;
+          const bw = Math.max(46, qLabel.length * 7.2 + 12);
+          badgeRight -= bw;
+          badges += `<g class="svg-badge ${resolved ? '' : 'pulsing'}" data-btype="question" data-bid="${qid}">
+            <rect x="${badgeRight}" y="${pos.y - 11}" width="${bw}" height="20" rx="10" fill="${resolved ? 'var(--success)' : 'var(--warning)'}" stroke="var(--background)" stroke-width="1.8" />
+            <text x="${badgeRight + bw / 2}" y="${pos.y + 3}" text-anchor="middle" font-size="11" font-weight="800" font-family="monospace" fill="#0d1117">${escapeHtml(qLabel)}</text>
+          </g>`;
+          badgeRight -= 5;
+        }
+        if (ep.keystoneId && MAP_DATA.keystones[ep.keystoneId]) {
+          const kid = ep.keystoneId;
+          const kBadge = formatBadgeId(kid, MAP_DATA.keystones[kid].label);
+          const reviewed = Boolean(persisted.reviewedKeystones[kid]);
+          const kLabel = reviewed ? `✓ ${kBadge}` : `! ${kBadge}`;
+          const bw = Math.max(46, kLabel.length * 7.2 + 12);
+          badgeRight -= bw;
+          badges += `<g class="svg-badge ${reviewed ? '' : 'pulsing'}" data-btype="keystone" data-bid="${kid}">
+            <rect x="${badgeRight}" y="${pos.y - 11}" width="${bw}" height="20" rx="10" fill="${reviewed ? 'var(--success)' : 'var(--error)'}" stroke="var(--background)" stroke-width="1.8" />
+            <text x="${badgeRight + bw / 2}" y="${pos.y + 3}" text-anchor="middle" font-size="11" font-weight="800" font-family="monospace" fill="${reviewed ? '#0d1117' : '#ffffff'}">${escapeHtml(kLabel)}</text>
+          </g>`;
+        }
+
+        return `<g class="svg-node ${stateCls}" data-ep="${idx}" data-annotatable="Node: ${escapeHtml(ep.short)}">
+          <rect class="node-box" x="${pos.x}" y="${pos.y}" width="${pos.w}" height="${pos.h}" rx="12" fill="var(--background)" stroke="${col}" stroke-width="1.7" />
+          <text x="${pos.x + 12}" y="${pos.y + 23}" font-size="12" font-weight="700" fill="var(--foreground)">${escapeHtml(ep.nodeTitle || ep.short)}${liked ? ' 👍' : ''}</text>
+          <text x="${pos.x + 12}" y="${pos.y + 41}" font-size="12" fill="var(--muted-foreground)">${escapeHtml(ep.nodeSub || ep.badge || '')}</text>
+          ${badges}
+        </g>`;
+      }).join('');
+
+      vp.innerHTML = `<div class="${runtime.lastAnimDir === 'out' ? 'anim-zoom-out' : ''}">
+        <svg id="swim-svg" viewBox="0 0 1120 ${svgH}" class="w-full h-auto block select-none">
+          ${laneBg}
+          ${pathsHtml}
+          ${loopPathsHtml.join('')}
+          ${nodesHtml}
+          ${loopLabelsHtml.join('')}
+        </svg>
+      </div>`;
+
+      vp.querySelectorAll('.svg-node').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('.svg-badge') || runtime.toolMode === 'sketch') return;
+          const idx = Number(el.dataset.ep);
+          if (idx === persisted.epIdx && MAP_DATA.episodes[idx].zoomId) {
+            zoomTo(MAP_DATA.episodes[idx].zoomId, 'in');
+          } else {
+            persisted.epIdx = idx;
+            closePopover();
+            trackEvent('step_click', MAP_DATA.episodes[idx].id);
+            renderAll(true);
+          }
+        });
+      });
+
+      vp.querySelectorAll('.svg-badge').forEach(b => {
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (runtime.toolMode === 'sketch') return;
+          openPopover(b.dataset.btype, b.dataset.bid, b, false);
+        });
+      });
+    }
+
+    // =========================================================================
+    // ZOOMED VIEW RENDERER (L1 / L2 / LINKED MAPS)
+    // =========================================================================
+    function renderZoomView(vp, viewId) {
+      const view = MAP_DATA.views[viewId];
+      if (!view) { persisted.zoomId = null; renderL0Workflow(vp); return; }
+      const animCls = runtime.lastAnimDir === 'in' ? 'anim-zoom-in' : (runtime.lastAnimDir === 'out' ? 'anim-zoom-out' : '');
+      const cols = view.cards.length <= 2 ? 'md:grid-cols-2' : (view.cards.length === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2 lg:grid-cols-4');
+
+      vp.innerHTML = `
+        <div class="${animCls} space-y-3 py-1">
+          <div>
+            <h3 class="text-base font-bold text-[var(--foreground)]">${escapeHtml(view.title)}</h3>
+            <p class="text-sm text-[var(--muted-foreground)] mt-0.5">${renderRichText(view.subtitle)}</p>
+          </div>
+          <div class="grid grid-cols-1 ${cols} gap-3">
+            ${view.cards.map((c, cIdx) => {
+              const targetName = `${view.label} > ${c.title}`;
+              const isLiked = Boolean(persisted.likes[targetName]);
+              const hasDetail = Boolean(c.detail);
+              const hasHref = Boolean(c.href && isSafeRelativeHtmlHref(c.href));
+              const cls = c.kind === 'container'
+                ? 'card-container clickable'
+                : (c.kind === 'linked' || hasHref
+                  ? 'card-linked clickable'
+                  : (hasDetail ? 'card-leaf clickable hover:border-[var(--primary)]' : 'card-leaf'));
+              let markerHtml = '';
+              if (c.questionId && MAP_DATA.questions[c.questionId]) {
+                const resolved = Boolean(persisted.decisions[c.questionId]);
+                const qBadge = formatBadgeId(c.questionId, MAP_DATA.questions[c.questionId].label);
+                markerHtml += `<button data-inline-btype="question" data-inline-bid="${c.questionId}" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold clickable" style="background:${resolved ? 'var(--success)' : 'var(--warning)'}; color:#0d1117;">${resolved ? '✓' : '?'} ${escapeHtml(qBadge)}</button>`;
+              }
+              if (c.keystoneId && MAP_DATA.keystones[c.keystoneId]) {
+                const rev = Boolean(persisted.reviewedKeystones[c.keystoneId]);
+                const kBadge = formatBadgeId(c.keystoneId, MAP_DATA.keystones[c.keystoneId].label);
+                markerHtml += `<button data-inline-btype="keystone" data-inline-bid="${c.keystoneId}" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold clickable" style="background:${rev ? 'var(--success)' : 'var(--error)'}; color:${rev ? '#0d1117' : '#ffffff'};">${rev ? '✓' : '!'} ${escapeHtml(kBadge)}</button>`;
+              }
+              return `
+                <div class="annotatable-card relative rounded-xl p-3.5 flex flex-col justify-between gap-2.5 transition ${cls}"
+                     style="border-color:${c.kind === 'container' ? (c.color || 'var(--primary)') : ''}"
+                     data-annotatable="${escapeHtml(targetName)}"
+                     ${c.zoomTarget ? `data-zoom-target="${c.zoomTarget}"` : ''}
+                     ${!c.zoomTarget && hasHref ? `data-linked-href="${escapeHtml(c.href)}"` : ''}
+                     ${!c.zoomTarget && !hasHref && hasDetail ? `data-card-detail="${viewId}::${cIdx}"` : ''}>
+                  <div class="space-y-1.5">
+                    <div class="flex items-center justify-between gap-1.5">
+                      <span class="text-xs font-mono px-2 py-0.5 rounded bg-[var(--secondary)]" style="color:${c.color || 'var(--primary)'}">${renderRichText(c.tag || '')}</span>
+                      <div class="flex items-center gap-1">
+                        ${markerHtml}
+                        <div class="hover-actions ${isLiked ? 'has-like' : ''} flex items-center gap-1">
+                          <button class="like-chip px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs clickable" data-like-target="${escapeHtml(targetName)}" data-liked="${isLiked}" title="Like">👍</button>
+                          <button class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-xs clickable" data-quick-pin="${escapeHtml(targetName)}" title="Comment">💬</button>
+                        </div>
+                      </div>
+                    </div>
+                    <h4 class="text-sm font-bold text-[var(--foreground)]">${escapeHtml(c.title)}</h4>
+                    <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${renderRichText(c.body)}</p>
+                  </div>
+                  ${c.zoomTarget
+                    ? `<div class="text-xs font-mono font-semibold pt-1 border-t border-[var(--border)]" style="color:${c.color || 'var(--primary)'}">⊕ Dive Deeper →</div>`
+                    : (hasHref
+                      ? `<div class="flex items-center justify-between text-xs font-mono font-semibold pt-1 border-t border-[var(--border)] text-[var(--success)]"><span>↗ Open Linked Map</span><button data-linked-newtab="${escapeHtml(c.href)}" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] clickable" title="Open in new tab">↗ Tab</button></div>`
+                      : (hasDetail
+                        ? `<div class="text-xs font-mono font-semibold pt-1 border-t border-[var(--border)] text-[var(--primary)]">${c.detail.diff ? 'ⓘ Explain Deeper · +/− Diff' : 'ⓘ Explain Deeper'}</div>`
+                        : ''))}
+                </div>`;
+            }).join('')}
+          </div>
+        </div>`;
+
+      vp.querySelectorAll('[data-zoom-target]').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('[data-inline-btype],[data-like-target],[data-quick-pin],.gloss-chip') || runtime.toolMode === 'sketch') return;
+          zoomTo(el.dataset.zoomTarget, 'in');
+        });
+      });
+      vp.querySelectorAll('[data-linked-newtab]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          navigateToLinkedMap(btn.dataset.linkedNewtab, true);
+        });
+      });
+      vp.querySelectorAll('[data-linked-href]').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('[data-inline-btype],[data-like-target],[data-quick-pin],[data-linked-newtab],.gloss-chip') || runtime.toolMode === 'sketch') return;
+          navigateToLinkedMap(el.dataset.linkedHref, e.metaKey || e.ctrlKey);
+        });
+      });
+      vp.querySelectorAll('[data-card-detail]').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('[data-inline-btype],[data-like-target],[data-quick-pin],.gloss-chip') || runtime.toolMode === 'sketch') return;
+          e.stopPropagation();
+          openPopover('card_detail', el.dataset.cardDetail, el, false);
+        });
+      });
+      vp.querySelectorAll('[data-inline-btype]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openPopover(btn.dataset.inlineBtype, btn.dataset.inlineBid, btn, false);
+        });
+      });
+    }
+
+    function renderTeachingAndLab() {
+      const ep = MAP_DATA.episodes[persisted.epIdx] || MAP_DATA.episodes[0];
+      document.getElementById('tc-step').textContent = ep.short;
+      document.getElementById('tc-step').style.color = ep.color || 'var(--primary)';
+      document.getElementById('tc-driver').textContent = `${ep.driver || ''} · ${ep.badge || ''}`;
+      document.getElementById('tc-title').textContent = ep.title;
+      document.getElementById('tc-body').innerHTML = renderRichText(ep.teach);
+
+      const ioBox = document.getElementById('tc-io');
+      if (ep.io && (ep.io.input || ep.io.transform || ep.io.output || ep.io.humanReview)) {
+        ioBox.classList.remove('hidden');
+        ioBox.innerHTML = [
+          ep.io.input ? `<div class="rounded border border-[var(--border)] bg-[var(--card)] px-2 py-1"><span class="text-[var(--chart-2)] font-bold">IN:</span> ${renderRichText(ep.io.input)}</div>` : '',
+          ep.io.transform ? `<div class="rounded border border-[var(--border)] bg-[var(--card)] px-2 py-1"><span class="text-[var(--primary)] font-bold">TRANSFORM:</span> ${renderRichText(ep.io.transform)}</div>` : '',
+          ep.io.output ? `<div class="rounded border border-[var(--border)] bg-[var(--card)] px-2 py-1"><span class="text-[var(--success)] font-bold">OUT:</span> ${renderRichText(ep.io.output)}</div>` : '',
+          ep.io.humanReview ? `<div class="rounded border border-[var(--border)] bg-[var(--card)] px-2 py-1"><span class="text-[var(--warning)] font-bold">HUMAN REVIEWS:</span> ${renderRichText(ep.io.humanReview)}</div>` : ''
+        ].join('');
+      } else {
+        ioBox.classList.add('hidden');
+        ioBox.innerHTML = '';
+      }
+
+      const likeTarget = `Step: ${ep.short}`;
+      const tcLike = document.getElementById('tc-like-btn');
+      const liked = Boolean(persisted.likes[likeTarget]);
+      tcLike.dataset.likeTarget = likeTarget;
+      tcLike.dataset.liked = String(liked);
+      tcLike.textContent = liked ? '👍 Liked' : '👍';
+      document.getElementById('tc-pin-btn').dataset.quickPin = likeTarget;
+      document.getElementById('lab-pin-btn').dataset.quickPin = `Micro-Lab: ${ep.short}`;
+
+      const acts = document.getElementById('tc-actions');
+      acts.innerHTML = '';
+      if (!persisted.zoomId && ep.zoomId && MAP_DATA.views[ep.zoomId]) {
+        const b = document.createElement('button');
+        b.className = 'px-2.5 py-1 rounded-lg border border-[var(--primary)] text-[var(--primary)] bg-[var(--card)] text-xs font-mono font-semibold clickable';
+        b.textContent = '⊕ Dive Deeper →';
+        b.addEventListener('click', () => zoomTo(ep.zoomId, 'in'));
+        acts.appendChild(b);
+      }
+      if (ep.questionId && MAP_DATA.questions[ep.questionId]) {
+        const res = Boolean(persisted.decisions[ep.questionId]);
+        const qBadge = formatBadgeId(ep.questionId, MAP_DATA.questions[ep.questionId].label);
+        const b = document.createElement('button');
+        b.className = 'px-2.5 py-1 rounded-lg border text-xs font-mono font-semibold clickable';
+        b.style.borderColor = res ? 'var(--success)' : 'var(--warning)';
+        b.style.color = res ? 'var(--success)' : 'var(--warning)';
+        b.textContent = res ? `✓ ${qBadge} Decided` : `? Decide ${qBadge}`;
+        b.addEventListener('click', (e) => { e.stopPropagation(); openPopover('question', ep.questionId, e.currentTarget, false); });
+        acts.appendChild(b);
+      }
+      if (ep.keystoneId && MAP_DATA.keystones[ep.keystoneId]) {
+        const rev = Boolean(persisted.reviewedKeystones[ep.keystoneId]);
+        const kBadge = formatBadgeId(ep.keystoneId, MAP_DATA.keystones[ep.keystoneId].label);
+        const b = document.createElement('button');
+        b.className = 'px-2.5 py-1 rounded-lg border text-xs font-mono font-semibold clickable';
+        b.style.borderColor = rev ? 'var(--success)' : 'var(--error)';
+        b.style.color = rev ? 'var(--success)' : 'var(--error)';
+        b.textContent = rev ? `✓ ${kBadge} Reviewed` : `! Inspect ${kBadge}`;
+        b.addEventListener('click', (e) => { e.stopPropagation(); openPopover('keystone', ep.keystoneId, e.currentTarget, false); });
+        acts.appendChild(b);
+      }
+
+      document.getElementById('lab-title').textContent = ep.labTitle || 'CONCEPT ANIMATION';
+      document.getElementById('lab-canvas').innerHTML = buildMiniLabSVG(ep);
+    }
+
+    // =========================================================================
+    // ANCHORED POPOVER WITH 2-LEVEL BACK-STACK & ZERO-JITTER HEIGHT LOCK
+    // =========================================================================
+    function positionPopover(pop, anchorEl) {
+      pop.classList.remove('hidden');
+      const rect = anchorEl ? anchorEl.getBoundingClientRect() : { left: window.innerWidth / 2 - 220, right: window.innerWidth / 2 + 220, top: 120, bottom: 140 };
+      const pw = pop.offsetWidth || 446, ph = pop.offsetHeight || 280;
+      let left = rect.left + (rect.width || 0) / 2 - pw / 2;
+      let top = rect.bottom + 10;
+      if (top + ph > window.innerHeight - 12) top = Math.max(12, rect.top - ph - 10);
+      left = Math.max(12, Math.min(window.innerWidth - pw - 12, left));
+      pop.style.left = `${left}px`;
+      pop.style.top = `${top}px`;
+    }
+
+    function closePopover() {
+      runtime.popoverStack = [];
+      document.getElementById('popover').classList.add('hidden');
+    }
+
+    function openPopover(type, id, anchorEl, pushToStack) {
+      if (pushToStack && runtime.popoverStack.length > 0) runtime.popoverStack.push({ type, id, anchorEl });
+      else runtime.popoverStack = [{ type, id, anchorEl }];
+      trackEvent(`${type}_click`, id);
+      renderActivePopover();
+    }
+
+    function renderActivePopover() {
+      const pop = document.getElementById('popover');
+      const top = runtime.popoverStack[runtime.popoverStack.length - 1];
+      if (!top) { pop.classList.add('hidden'); return; }
+
+      const hasBack = runtime.popoverStack.length > 1;
+      const backBtnHtml = hasBack ? `<button id="pop-back" class="px-2 py-0.5 rounded border border-[var(--primary)] text-[var(--primary)] text-xs font-mono clickable">← Back</button>` : '';
+
+      if (top.type === 'card_detail') {
+        const [vId, cIdxStr] = String(top.id).split('::');
+        const view = MAP_DATA.views[vId];
+        const card = view && view.cards[Number(cIdxStr)];
+        if (!card || !card.detail) return;
+        const d = card.detail;
+        const cTarget = `${view.label} > ${card.title}`;
+        const tabs = [];
+        if (d.what) tabs.push({ key: 'what', label: 'What It Does', html: `<p class="text-sm leading-relaxed">${renderRichText(d.what)}</p>` });
+        if (d.why) tabs.push({ key: 'why', label: 'Why It Works', html: `<p class="text-sm leading-relaxed">${renderRichText(d.why)}</p>` });
+        if (d.how) tabs.push({ key: 'how', label: 'How To Use', html: `<p class="text-sm leading-relaxed">${renderRichText(d.how)}</p>` });
+        if (d.diff) tabs.push({ key: 'diff', label: '+/− Diff', html: renderDiffHtml(d.diff) });
+        if (!tabs.length) return;
+        const lockedH = Math.min(260, precalculateMaxBodyHeight(tabs.map(t => t.html)));
+        let activeTab = tabs[0].key;
+
+        const drawDetail = () => {
+          const liked = Boolean(persisted.likes[cTarget]);
+          pop.dataset.annotatable = cTarget;
+          pop.innerHTML = `
+            <div class="anim-pop space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">${backBtnHtml}<span class="text-xs font-mono font-bold text-[var(--primary)]">ⓘ DEEP DIVE</span></div>
+                <div class="flex items-center gap-1">
+                  <button class="like-chip px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable" data-like-target="${escapeHtml(cTarget)}" data-liked="${liked}" title="Like">👍</button>
+                  <button id="pop-d-comment" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable" title="Comment">💬</button>
+                  <button id="pop-close" class="px-1.5 py-0.5 text-xs font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)] clickable">✕</button>
+                </div>
+              </div>
+              <h4 class="text-sm font-bold leading-snug">${escapeHtml(card.title)}</h4>
+              <div class="flex items-center gap-1">
+                ${tabs.map(t => `<button data-dtab="${t.key}" data-active="${t.key === activeTab}" class="tab-pill flex-1 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable">${t.label}</button>`).join('')}
+              </div>
+              <div style="min-height:${lockedH}px" class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5">${tabs.find(t => t.key === activeTab).html}</div>
+            </div>`;
+          positionPopover(pop, top.anchorEl);
+          document.getElementById('pop-close').addEventListener('click', (e) => { e.stopPropagation(); closePopover(); });
+          document.getElementById('pop-d-comment').addEventListener('click', (e) => {
+            e.stopPropagation(); closePopover(); openPinEditor({ target: cTarget, xPct: 50, yPct: 35 });
+          });
+          if (hasBack) document.getElementById('pop-back').addEventListener('click', (e) => { e.stopPropagation(); runtime.popoverStack.pop(); renderActivePopover(); });
+          pop.querySelectorAll('[data-dtab]').forEach(btn => btn.addEventListener('click', (e) => { e.stopPropagation(); activeTab = btn.dataset.dtab; drawDetail(); }));
+        };
+        drawDetail();
+        return;
+      }
+
+      if (top.type === 'glossary') {
+        const g = GLOSSARY[top.id];
+        if (!g) return;
+        const gTarget = `Glossary: ${g.term}`;
+        const liked = Boolean(persisted.likes[gTarget]);
+        pop.innerHTML = `
+          <div class="anim-pop space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">${backBtnHtml}<span class="text-xs font-mono font-bold text-[var(--primary)]">ⓘ GLOSSARY</span></div>
+              <button id="pop-close" class="text-xs font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)] clickable">✕</button>
+            </div>
+            <h4 class="text-sm font-bold">${escapeHtml(g.term)}</h4>
+            <p class="text-xs font-semibold text-[var(--foreground)]">${renderRichText(g.short)}</p>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${renderRichText(g.definition)}</p>
+            ${g.example ? `<div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 text-xs"><span class="font-mono text-[var(--primary)]">Example:</span> ${renderRichText(g.example)}</div>` : ''}
+            <div class="flex items-center justify-between gap-2 pt-1 border-t border-[var(--border)]">
+              <span class="text-xs font-mono text-[var(--muted-foreground)] truncate">${escapeHtml(g.source || '')}</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button class="like-chip px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable" data-like-target="${escapeHtml(gTarget)}" data-liked="${liked}">👍 ${liked ? 'Liked' : ''}</button>
+                <button id="pop-gloss-comment" class="px-2.5 py-1 rounded-lg border border-[var(--primary)] text-[var(--primary)] text-xs font-mono clickable">💬 Comment</button>
+              </div>
+            </div>
+          </div>`;
+        positionPopover(pop, top.anchorEl);
+        document.getElementById('pop-close').addEventListener('click', (e) => { e.stopPropagation(); closePopover(); });
+        if (hasBack) document.getElementById('pop-back').addEventListener('click', (e) => { e.stopPropagation(); runtime.popoverStack.pop(); renderActivePopover(); });
+        document.getElementById('pop-gloss-comment').addEventListener('click', (e) => {
+          e.stopPropagation();
+          closePopover();
+          openPinEditor({ target: gTarget, xPct: 50, yPct: 35 });
+        });
+        return;
+      }
+
+      if (top.type === 'question') {
+        const q = MAP_DATA.questions[top.id];
+        if (!q) return;
+        const qBadge = formatBadgeId(q.id, q.label);
+        const qTarget = `Question ${qBadge}: ${q.shortTitle}`;
+        const existing = persisted.decisions[q.id];
+        const tabs = [
+          { key: 'context', label: 'Context', html: `<p class="text-sm leading-relaxed text-[var(--foreground)]">${renderRichText(q.context)}</p>` },
+          { key: 'extended', label: 'Explain', html: `<p class="text-sm leading-relaxed text-[var(--foreground)]">${renderRichText(q.extended)}</p>` },
+          { key: 'recommendation', label: 'Rec', html: `<div class="rounded-lg border border-[var(--success)] bg-[var(--background)] p-2.5 text-sm leading-relaxed">${renderRichText(q.recommendation)}</div>` },
+          { key: 'why', label: 'Why?', html: `<p class="text-sm leading-relaxed text-[var(--foreground)]">${renderRichText(q.why)}</p>` }
+        ];
+        const lockedH = precalculateMaxBodyHeight(tabs.map(t => t.html));
+        let activeTab = 'context';
+
+        const drawQ = () => {
+          const liked = Boolean(persisted.likes[qTarget]);
+          pop.dataset.annotatable = qTarget;
+          pop.innerHTML = `
+            <div class="anim-pop space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">${backBtnHtml}<span class="text-xs font-mono font-bold text-[var(--warning)]">? ${escapeHtml(qBadge)} · ${escapeHtml(q.shortTitle)}</span></div>
+                <div class="flex items-center gap-1">
+                  <button class="like-chip px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable" data-like-target="${escapeHtml(qTarget)}" data-liked="${liked}" title="Like">👍</button>
+                  <button id="pop-q-comment" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable" title="Comment">💬</button>
+                  <button id="pop-close" class="px-1.5 py-0.5 text-xs font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)] clickable">✕</button>
+                </div>
+              </div>
+              <p class="text-sm font-bold leading-snug">${renderRichText(q.question)}</p>
+              <div class="flex items-center gap-1">
+                ${tabs.map(t => `<button data-qtab="${t.key}" data-active="${t.key === activeTab}" class="tab-pill flex-1 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable">${t.label}</button>`).join('')}
+              </div>
+              <div style="min-height:${lockedH}px" class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5">${tabs.find(t => t.key === activeTab).html}</div>
+              <div class="space-y-2 pt-1 border-t border-[var(--border)]">
+                <button id="q-accept" class="w-full py-1.5 rounded-lg bg-[var(--success)] text-[#0d1117] text-xs font-mono font-bold clickable">✓ Accept Recommendation</button>
+                <div class="flex gap-1.5">
+                  <input id="q-custom" type="text" placeholder="Or enter custom override..." value="${existing && existing.mode === 'custom' ? escapeHtml(existing.text) : ''}" class="flex-1 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1.5 text-xs text-[var(--foreground)]" />
+                  <button id="q-save-custom" class="px-3 py-1.5 rounded-lg border border-[var(--primary)] text-[var(--primary)] text-xs font-mono font-semibold clickable">Save</button>
+                </div>
+              </div>
+            </div>`;
+          positionPopover(pop, top.anchorEl);
+          document.getElementById('pop-close').addEventListener('click', (e) => { e.stopPropagation(); closePopover(); });
+          document.getElementById('pop-q-comment').addEventListener('click', (e) => {
+            e.stopPropagation(); closePopover(); openPinEditor({ target: qTarget, xPct: 50, yPct: 35 });
+          });
+          if (hasBack) document.getElementById('pop-back').addEventListener('click', (e) => { e.stopPropagation(); runtime.popoverStack.pop(); renderActivePopover(); });
+          pop.querySelectorAll('[data-qtab]').forEach(btn => btn.addEventListener('click', (e) => { e.stopPropagation(); activeTab = btn.dataset.qtab; drawQ(); }));
+          document.getElementById('q-accept').addEventListener('click', (e) => {
+            e.stopPropagation();
+            persisted.decisions[q.id] = { mode: 'accepted', text: q.recommendation, qText: q.question };
+            trackEvent('question_decided', q.id, { mode: 'accepted' });
+            closePopover(); renderAll(false);
+          });
+          document.getElementById('q-save-custom').addEventListener('click', (e) => {
+            e.stopPropagation();
+            const val = document.getElementById('q-custom').value.trim();
+            if (!val) return;
+            persisted.decisions[q.id] = { mode: 'custom', text: val, qText: q.question };
+            trackEvent('question_decided', q.id, { mode: 'custom' });
+            closePopover(); renderAll(false);
+          });
+        };
+        drawQ();
+        return;
+      }
+
+      if (top.type === 'keystone') {
+        const k = MAP_DATA.keystones[top.id];
+        if (!k) return;
+        const kBadge = formatBadgeId(k.id, k.label);
+        const kTarget = `Keystone ${kBadge}: ${k.title}`;
+        const note = persisted.reviewedKeystones[k.id]?.note || '';
+        const tabs = [
+          { key: 'summary', label: 'Concept', html: `<p class="text-sm leading-relaxed">${renderRichText(k.summary)}</p>` },
+          { key: 'why', label: 'Why Critical', html: `<p class="text-sm leading-relaxed">${renderRichText(k.why)}</p>` },
+          { key: 'breaks', label: 'What Breaks', html: `<p class="text-sm leading-relaxed text-[var(--error)]">${renderRichText(k.breaks)}</p>` }
+        ];
+        const lockedH = precalculateMaxBodyHeight(tabs.map(t => t.html));
+        let activeTab = 'summary';
+
+        const drawK = () => {
+          const liked = Boolean(persisted.likes[kTarget]);
+          pop.dataset.annotatable = kTarget;
+          pop.innerHTML = `
+            <div class="anim-pop space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">${backBtnHtml}<span class="text-xs font-mono font-bold text-[var(--error)]">! ${escapeHtml(kBadge)} · KEYSTONE</span></div>
+                <div class="flex items-center gap-1">
+                  <button class="like-chip px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable" data-like-target="${escapeHtml(kTarget)}" data-liked="${liked}" title="Like">👍</button>
+                  <button id="pop-k-comment" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable" title="Comment">💬</button>
+                  <button id="pop-close" class="px-1.5 py-0.5 text-xs font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)] clickable">✕</button>
+                </div>
+              </div>
+              <h4 class="text-sm font-bold leading-snug">${escapeHtml(k.title)}</h4>
+              <div class="flex items-center gap-1">
+                ${tabs.map(t => `<button data-ktab="${t.key}" data-active="${t.key === activeTab}" class="tab-pill flex-1 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable">${t.label}</button>`).join('')}
+              </div>
+              <div style="min-height:${lockedH}px" class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5">${tabs.find(t => t.key === activeTab).html}</div>
+              <div class="space-y-2 pt-1 border-t border-[var(--border)]">
+                <input id="k-note" type="text" placeholder="Optional note or question on this keystone..." value="${escapeHtml(note)}" class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1.5 text-xs text-[var(--foreground)]" />
+                <button id="k-ack" class="w-full py-1.5 rounded-lg bg-[var(--success)] text-[#0d1117] text-xs font-mono font-bold clickable">✓ Mark Keystone Reviewed</button>
+              </div>
+            </div>`;
+          positionPopover(pop, top.anchorEl);
+          document.getElementById('pop-close').addEventListener('click', (e) => { e.stopPropagation(); closePopover(); });
+          document.getElementById('pop-k-comment').addEventListener('click', (e) => {
+            e.stopPropagation(); closePopover(); openPinEditor({ target: kTarget, xPct: 50, yPct: 35 });
+          });
+          if (hasBack) document.getElementById('pop-back').addEventListener('click', (e) => { e.stopPropagation(); runtime.popoverStack.pop(); renderActivePopover(); });
+          pop.querySelectorAll('[data-ktab]').forEach(btn => btn.addEventListener('click', (e) => { e.stopPropagation(); activeTab = btn.dataset.ktab; drawK(); }));
+          document.getElementById('k-ack').addEventListener('click', (e) => {
+            e.stopPropagation();
+            persisted.reviewedKeystones[k.id] = { reviewed: true, note: document.getElementById('k-note').value.trim() };
+            trackEvent('keystone_reviewed', k.id);
+            closePopover(); renderAll(false);
+          });
+        };
+        drawK();
+      }
+    }
+
+    // =========================================================================
+    // PINS, LIKES, PRECISE SKETCH SHAPES & SPATIAL HIT-TESTING
+    // =========================================================================
+    function toggleLike(target) {
+      if (persisted.likes[target]) delete persisted.likes[target];
+      else persisted.likes[target] = { ts: new Date().toISOString() };
+      trackEvent('like_toggle', target, { liked: Boolean(persisted.likes[target]) });
+      renderAll(false);
+    }
+
+    function renderPinsAndSketches() {
+      const viewKey = currentViewKey();
+      const pinLayer = document.getElementById('pin-layer');
+      pinLayer.innerHTML = '';
+
+      persisted.comments.filter(c => c.view === viewKey).forEach(c => {
+        const m = document.createElement('button');
+        m.className = 'pin-marker';
+        m.style.left = `${c.xPct}%`;
+        m.style.top = `${c.yPct}%`;
+        m.textContent = c.id;
+        m.title = `${c.target}: ${c.text || c.stamps.join(', ')}`;
+        m.addEventListener('click', (e) => { e.stopPropagation(); openPinEditor(c); });
+        pinLayer.appendChild(m);
+      });
+
+      const svg = document.getElementById('sketch-svg');
+      const shapes = persisted.sketchesByView[viewKey] || [];
+      svg.innerHTML = shapes.map(s => shapeToSvgMarkup(s)).join('');
+
+      shapes.forEach(s => {
+        const m = document.createElement('button');
+        m.className = 'pin-marker shape-pin';
+        m.style.left = `${s.badgeX}%`;
+        m.style.top = `${s.badgeY}%`;
+        m.textContent = `S${s.id}`;
+        m.title = s.note || s.touchedTargets.join(', ');
+        m.addEventListener('click', (e) => { e.stopPropagation(); openShapeEditor(viewKey, s); });
+        pinLayer.appendChild(m);
+      });
+    }
+
+    function shapeToSvgMarkup(s) {
+      if (s.kind === 'rect') {
+        return `<rect x="${s.x}%" y="${s.y}%" width="${s.w}%" height="${s.h}%" rx="6" fill="none" stroke="${s.color}" stroke-width="3" stroke-dasharray="7 4" />`;
+      }
+      if (s.kind === 'ellipse') {
+        return `<ellipse cx="${s.cx}%" cy="${s.cy}%" rx="${s.rx}%" ry="${s.ry}%" fill="none" stroke="${s.color}" stroke-width="3" stroke-dasharray="7 4" />`;
+      }
+      return `<polyline points="${s.pointsAttr}" fill="none" stroke="${s.color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />`;
+    }
+
+    function computeTouchedTargets(bboxPx) {
+      const stageRect = document.getElementById('stage').getBoundingClientRect();
+      const absBox = { left: stageRect.left + bboxPx.left, right: stageRect.left + bboxPx.right, top: stageRect.top + bboxPx.top, bottom: stageRect.top + bboxPx.bottom };
+      const hits = new Set();
+      document.querySelectorAll('#stage [data-annotatable]').forEach(el => {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) return;
+        const overlap = !(r.right < absBox.left || r.left > absBox.right || r.bottom < absBox.top || r.top > absBox.bottom);
+        if (overlap) hits.add(el.dataset.annotatable);
+      });
+      return Array.from(hits);
+    }
+
+    function openPinEditor(existingOrNew) {
+      const isEdit = Boolean(existingOrNew.id);
+      const selectedStamps = new Set(existingOrNew.stamps || []);
+      const box = document.getElementById('modal-box');
+      document.getElementById('modal-overlay').classList.remove('hidden');
+      updateHud();
+
+      const draw = () => {
+        box.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold font-mono text-[var(--primary)]">${isEdit ? `Edit Pin #${existingOrNew.id}` : 'Add Pinned Comment'} · ${escapeHtml(existingOrNew.target)}</h3>
+            <button id="m-close" class="text-xs font-mono text-[var(--muted-foreground)] clickable">✕</button>
+          </div>
+          ${existingOrNew.quote ? `<blockquote class="text-xs border-l-2 border-[var(--primary)] pl-2.5 py-1 bg-[var(--background)] text-[var(--muted-foreground)]">"${escapeHtml(existingOrNew.quote)}"</blockquote>` : ''}
+          <div class="flex flex-wrap gap-1.5">
+            ${QUICK_STAMPS.map(st => `<button data-st="${st.label}" data-active="${selectedStamps.has(st.label)}" class="stamp-btn px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable">${st.label}</button>`).join('')}
+          </div>
+          <textarea id="pin-text" rows="3" placeholder="Add your question, correction, or approval..." class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-sm text-[var(--foreground)]">${escapeHtml(existingOrNew.text || '')}</textarea>
+          <div class="flex items-center justify-between gap-2">
+            ${isEdit ? `<button id="pin-delete" class="px-3 py-1.5 rounded-lg border border-[var(--error)] text-[var(--error)] text-xs font-mono clickable">Delete Pin</button>` : '<span></span>'}
+            <div class="flex items-center gap-2">
+              <button id="pin-cancel" class="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-mono clickable">Cancel</button>
+              <button id="pin-save" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-mono font-bold clickable">Save Pin</button>
+            </div>
+          </div>`;
+        document.getElementById('m-close').onclick = closeModal;
+        document.getElementById('pin-cancel').onclick = closeModal;
+        box.querySelectorAll('[data-st]').forEach(btn => {
+          btn.onclick = () => {
+            if (selectedStamps.has(btn.dataset.st)) selectedStamps.delete(btn.dataset.st);
+            else selectedStamps.add(btn.dataset.st);
+            draw();
+          };
+        });
+        if (isEdit) {
+          document.getElementById('pin-delete').onclick = () => {
+            persisted.comments = persisted.comments.filter(c => c.id !== existingOrNew.id);
+            trackEvent('pin_deleted', existingOrNew.target);
+            closeModal(); renderAll(false);
+          };
+        }
+        document.getElementById('pin-save').onclick = () => {
+          const text = document.getElementById('pin-text').value.trim();
+          const stamps = Array.from(selectedStamps);
+          if (!text && stamps.length === 0) return;
+          if (isEdit) {
+            existingOrNew.text = text; existingOrNew.stamps = stamps;
+          } else {
+            persisted.comments.push({
+              id: persisted.nextCommentId++, view: currentViewKey(), target: existingOrNew.target,
+              quote: existingOrNew.quote || '', xPct: existingOrNew.xPct ?? 50, yPct: existingOrNew.yPct ?? 40,
+              text, stamps
+            });
+            trackEvent('pin_added', existingOrNew.target, { stamps });
+          }
+          saveState(); closeModal(); renderAll(false);
+        };
+      };
+      draw();
+    }
+
+    function openShapeEditor(viewKey, shape) {
+      const selectedStamps = new Set(shape.stamps || []);
+      const box = document.getElementById('modal-box');
+      document.getElementById('modal-overlay').classList.remove('hidden');
+      updateHud();
+
+      const draw = () => {
+        box.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold font-mono text-[var(--warning)]">Annotate Shape S${shape.id} (${shape.inkName} ${shape.kind})</h3>
+            <button id="m-close" class="text-xs font-mono text-[var(--muted-foreground)] clickable">✕</button>
+          </div>
+          <div class="text-xs font-mono text-[var(--muted-foreground)] bg-[var(--background)] border border-[var(--border)] rounded-lg p-2">
+            <strong>Covers:</strong> ${shape.touchedTargets.length ? escapeHtml(shape.touchedTargets.join(', ')) : 'Canvas region'}
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${QUICK_STAMPS.map(st => `<button data-st="${st.label}" data-active="${selectedStamps.has(st.label)}" class="stamp-btn px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable">${st.label}</button>`).join('')}
+          </div>
+          <textarea id="shape-note" rows="3" placeholder="What are you highlighting with this shape?" class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-sm text-[var(--foreground)]">${escapeHtml(shape.note || '')}</textarea>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <button id="shape-del" class="px-3 py-1.5 rounded-lg border border-[var(--error)] text-[var(--error)] text-xs font-mono clickable">Delete Shape</button>
+            <div class="flex items-center gap-1.5">
+              <button id="shape-save-next" class="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-mono clickable">Save &amp; Draw Another</button>
+              <button id="shape-save" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-mono font-bold clickable">Save &amp; Done</button>
+            </div>
+          </div>`;
+        document.getElementById('m-close').onclick = () => { runtime.toolMode = 'explore'; closeModal(); renderAll(false); };
+        box.querySelectorAll('[data-st]').forEach(btn => {
+          btn.onclick = () => {
+            if (selectedStamps.has(btn.dataset.st)) selectedStamps.delete(btn.dataset.st);
+            else selectedStamps.add(btn.dataset.st);
+            draw();
+          };
+        });
+        document.getElementById('shape-del').onclick = () => {
+          persisted.sketchesByView[viewKey] = (persisted.sketchesByView[viewKey] || []).filter(x => x.id !== shape.id);
+          trackEvent('shape_deleted', `S${shape.id}`);
+          runtime.toolMode = 'explore'; closeModal(); renderAll(false);
+        };
+        const commitShape = (keepDrawing) => {
+          shape.note = document.getElementById('shape-note').value.trim();
+          shape.stamps = Array.from(selectedStamps);
+          trackEvent('shape_annotated', `S${shape.id}`);
+          runtime.toolMode = keepDrawing ? 'sketch' : 'explore';
+          saveState(); closeModal(); renderAll(false);
+        };
+        document.getElementById('shape-save').onclick = () => commitShape(false);
+        document.getElementById('shape-save-next').onclick = () => commitShape(true);
+      };
+      draw();
+    }
+
+    // Sketch Pointer Drawing (Rect / Ellipse / Freehand)
+    (function wireSketchDrawing() {
+      const svg = document.getElementById('sketch-svg');
+      let drawing = null;
+
+      svg.addEventListener('pointerdown', (e) => {
+        if (runtime.toolMode !== 'sketch') return;
+        const rect = svg.getBoundingClientRect();
+        const x = e.clientX - rect.left, y = e.clientY - rect.top;
+        drawing = { x0: x, y0: y, x1: x, y1: y, pts: [[x, y]], w: rect.width, h: rect.height };
+        svg.setPointerCapture(e.pointerId);
+      });
+
+      svg.addEventListener('pointermove', (e) => {
+        if (!drawing) return;
+        const rect = svg.getBoundingClientRect();
+        drawing.x1 = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+        drawing.y1 = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+        if (runtime.shapeTool === 'freehand') drawing.pts.push([drawing.x1, drawing.y1]);
+        const preview = buildTempShape(drawing);
+        const existing = (persisted.sketchesByView[currentViewKey()] || []).map(shapeToSvgMarkup).join('');
+        svg.innerHTML = existing + shapeToSvgMarkup(preview);
+      });
+
+        svg.addEventListener('pointerup', (e) => {
+        if (!drawing) return;
+        try { svg.releasePointerCapture(e.pointerId); } catch {}
+        const d = drawing; drawing = null;
+        if (Math.hypot(d.x1 - d.x0, d.y1 - d.y0) < 10 && d.pts.length < 4) { renderPinsAndSketches(); return; }
+        const shape = buildTempShape(d);
+        shape.id = persisted.nextSketchId++;
+        shape.inkName = runtime.inkName;
+        shape.note = '';
+        shape.stamps = [];
+        const bboxPx = d.kind === 'freehand' ? {
+          left: Math.min(...d.pts.map(p => p[0])), right: Math.max(...d.pts.map(p => p[0])),
+          top: Math.min(...d.pts.map(p => p[1])), bottom: Math.max(...d.pts.map(p => p[1]))
+        } : {
+          left: Math.min(d.x0, d.x1), right: Math.max(d.x0, d.x1),
+          top: Math.min(d.y0, d.y1), bottom: Math.max(d.y0, d.y1)
+        };
+        shape.touchedTargets = computeTouchedTargets(bboxPx);
+        const vk = currentViewKey();
+        persisted.sketchesByView[vk] = persisted.sketchesByView[vk] || [];
+        persisted.sketchesByView[vk].push(shape);
+        trackEvent('shape_drawn', shape.kind, { covers: shape.touchedTargets });
+        saveState(); renderAll(false);
+        openShapeEditor(vk, shape);
+      });
+
+      function buildTempShape(d) {
+        const pxX = v => Number(((v / d.w) * 100).toFixed(2));
+        const pxY = v => Number(((v / d.h) * 100).toFixed(2));
+        if (runtime.shapeTool === 'rect') {
+          const x = Math.min(d.x0, d.x1), y = Math.min(d.y0, d.y1);
+          const w = Math.abs(d.x1 - d.x0), h = Math.abs(d.y1 - d.y0);
+          return { kind: 'rect', color: runtime.inkColor, x: pxX(x), y: pxY(y), w: pxX(w), h: pxY(h), badgeX: pxX(x), badgeY: pxY(y) };
+        }
+        if (runtime.shapeTool === 'ellipse') {
+          const cx = (d.x0 + d.x1) / 2, cy = (d.y0 + d.y1) / 2;
+          const rx = Math.abs(d.x1 - d.x0) / 2, ry = Math.abs(d.y1 - d.y0) / 2;
+          return { kind: 'ellipse', color: runtime.inkColor, cx: pxX(cx), cy: pxY(cy), rx: pxX(rx), ry: pxY(ry), badgeX: pxX(cx + rx), badgeY: pxY(cy - ry) };
+        }
+        const ptsAttr = d.pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+        return { kind: 'freehand', color: runtime.inkColor, pointsAttr: ptsAttr, badgeX: pxX(d.pts[0][0]), badgeY: pxY(d.pts[0][1]) };
+      }
+    })();
+
+    // =========================================================================
+    // COMPOSITED SVG SNAPSHOT (INCLUDES L0 DIAGRAM + DRAWN SHAPES!)
+    // =========================================================================
+    function downloadCompositedSvgSnapshot() {
+      const swim = document.getElementById('swim-svg');
+      const sketch = document.getElementById('sketch-svg');
+      const stageRect = document.getElementById('stage').getBoundingClientRect();
+      const out = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      out.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      const w = Math.round(stageRect.width || 1120);
+      const h = Math.round((swim ? swim.getBoundingClientRect().height : 320) + 40);
+      out.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      out.setAttribute('width', String(w));
+      out.setAttribute('height', String(h));
+
+      const bg = getComputedStyle(document.documentElement).getPropertyValue('--card').trim() || '#161b22';
+      const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      bgRect.setAttribute('width', '100%');
+      bgRect.setAttribute('height', '100%');
+      bgRect.setAttribute('fill', bg);
+      out.appendChild(bgRect);
+
+      if (swim) {
+        const clonedSwim = swim.cloneNode(true);
+        clonedSwim.setAttribute('width', String(w));
+        clonedSwim.setAttribute('height', String(h - 20));
+        out.appendChild(clonedSwim);
+      }
+      if (sketch && sketch.innerHTML.trim()) {
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.innerHTML = sketch.innerHTML;
+        out.appendChild(g);
+      }
+
+      const blob = new Blob([new XMLSerializer().serializeToString(out)], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${MAP_DATA.mapId}-snapshot.svg`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // =========================================================================
+    // OVERALL FEEDBACK EXPORT MODAL + TELEMETRY DIGEST
+    // =========================================================================
+    function buildMarkdownExport() {
+      const stats = computeTelemetrySummary();
+      const lines = [`## ${MAP_DATA.title} — Alignment Feedback (Round ${persisted.round})`, ''];
+      const qKeys = Object.keys(MAP_DATA.questions || {});
+      if (qKeys.length) {
+        lines.push('### 1. Open Decisions (`?`)');
+        qKeys.forEach(qid => {
+          const q = MAP_DATA.questions[qid];
+          const dec = persisted.decisions[qid];
+          lines.push(`- **${formatBadgeId(qid, q.label)} (${q.shortTitle}):** ${dec ? `${dec.mode === 'accepted' ? 'ACCEPTED REC' : 'CUSTOM OVERRIDE'} — ${dec.text}` : '[UNRESOLVED]'}`);
+        });
+        lines.push('');
+      }
+      const kKeys = Object.keys(MAP_DATA.keystones || {});
+      if (kKeys.length) {
+        const validReviewedCount = kKeys.filter(kid => Boolean(persisted.reviewedKeystones[kid])).length;
+        lines.push(`### 2. Keystones Reviewed (${validReviewedCount}/${kKeys.length})`);
+        kKeys.forEach(kid => {
+          const k = MAP_DATA.keystones[kid];
+          const r = persisted.reviewedKeystones[kid];
+          if (r && r.note) lines.push(`- **${formatBadgeId(kid, k.label)}:** ${r.note}`);
+        });
+        lines.push('');
+      }
+      const likeKeys = Object.keys(persisted.likes);
+      if (likeKeys.length) {
+        lines.push(`### 3. Likes / Keep Doing (${likeKeys.length})`);
+        likeKeys.forEach(t => lines.push(`- 👍 **${t}**`));
+        lines.push('');
+      }
+      if (persisted.comments.length) {
+        lines.push(`### 4. Pinned Feedback (${persisted.comments.length})`);
+        persisted.comments.forEach(c => {
+          const stamps = c.stamps.length ? ` [${c.stamps.join(', ')}]` : '';
+          const q = c.quote ? ` (re: "${c.quote}")` : '';
+          lines.push(`- **Pin #${c.id} [${c.view} → ${c.target}]${stamps}${q}:** ${c.text || '(Stamp only)'}`);
+        });
+        lines.push('');
+      }
+      const allShapes = Object.entries(persisted.sketchesByView).flatMap(([vk, arr]) => arr.map(s => ({ vk, ...s })));
+      if (allShapes.length) {
+        lines.push(`### 5. Annotated Whiteboard Shapes (${allShapes.length})`);
+        allShapes.forEach(s => {
+          const stamps = (s.stamps || []).length ? ` [${s.stamps.join(', ')}]` : '';
+          lines.push(`- **S${s.id} (${s.vk} · ${s.inkName} ${s.kind}) covering [${s.touchedTargets.join(', ') || 'canvas'}]${stamps}:** ${s.note || '(Highlighted region)'}`);
+        });
+        lines.push('');
+      }
+      if (persisted.overallFeedbackMd && persisted.overallFeedbackMd.trim() !== DEFAULT_OVERALL_MD.trim()) {
+        lines.push('### 6. Overall Feedback');
+        lines.push(persisted.overallFeedbackMd.trim());
+        lines.push('');
+      }
+      const glossHot = Object.entries(stats.glossCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}(${v})`).join(', ') || 'none';
+      const archivedRoundsCount = (persisted.archivedRounds || []).length;
+      lines.push('### 7. Alignment Telemetry Digest');
+      lines.push(`- **Round:** ${persisted.round}${archivedRoundsCount ? ` (${archivedRoundsCount} prior round(s) archived)` : ''} · **Session:** ${stats.totalSec}s · **Events:** ${stats.totalEvents} · **Revisit loops:** ${stats.revisitLoops}`);
+      lines.push(`- **Glossary hotspots:** ${glossHot}`);
+      lines.push(`- **Mix:** ${stats.totalLikes} likes · ${stats.totalPins} pins · ${stats.totalSketches} shapes`);
+      return lines.join('\n');
+    }
+
+    function openModal(kind) {
+      if (kind !== 'feedback') return;
+      const box = document.getElementById('modal-box');
+      document.getElementById('modal-overlay').classList.remove('hidden');
+      updateHud();
+      const stats = computeTelemetrySummary();
+      const archived = persisted.archivedRounds || [];
+      const archivedHtml = archived.length ? `
+        <details class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs font-mono">
+          <summary class="cursor-pointer font-semibold text-[var(--muted-foreground)]">📦 Prior Round History (${archived.length} archived round${archived.length > 1 ? 's' : ''} — excluded from current export)</summary>
+          <div class="mt-2 space-y-2 border-t border-[var(--border)] pt-2 max-h-[150px] overflow-y-auto text-[var(--muted-foreground)]">
+            ${archived.map(ar => `
+              <div>
+                <div class="font-bold text-[var(--foreground)]">Round ${ar.round} · ${ar.comments.length} pin(s), ${ar.sketches.length} shape(s)</div>
+                ${ar.comments.map(c => `<div class="pl-2">• Pin #${c.id} [${escapeHtml(c.target)}]: ${escapeHtml(c.text || (c.stamps || []).join(', '))}</div>`).join('')}
+                ${ar.sketches.map(s => `<div class="pl-2">• Shape S${s.id} [${escapeHtml((s.touchedTargets || []).join(', '))}]: ${escapeHtml(s.note || '(Highlighted)')}</div>`).join('')}
+              </div>`).join('')}
+          </div>
+        </details>` : '';
+
+      box.innerHTML = `
+        <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+          <h3 class="text-base font-bold">💬 Overall Feedback & Export (Round ${persisted.round})</h3>
+          <button id="m-close" class="text-xs font-mono text-[var(--muted-foreground)] clickable">✕ Close</button>
+        </div>
+        ${archivedHtml}
+        <div class="space-y-1.5">
+          <label class="text-xs font-mono text-[var(--muted-foreground)]">Document-Wide Notes (Markdown template):</label>
+          <textarea id="overall-md" rows="5" class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs font-mono text-[var(--foreground)]">${escapeHtml(persisted.overallFeedbackMd)}</textarea>
+        </div>
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs font-mono flex flex-wrap justify-between gap-2 text-[var(--muted-foreground)]">
+          <span>Session: <strong class="text-[var(--foreground)]">${stats.totalSec}s</strong></span>
+          <span>Events: <strong class="text-[var(--foreground)]">${stats.totalEvents}</strong></span>
+          <span>Revisit loops: <strong class="text-[var(--foreground)]">${stats.revisitLoops}</strong></span>
+          <span>Likes/Pins/Shapes: <strong class="text-[var(--foreground)]">${stats.totalLikes}/${stats.totalPins}/${stats.totalSketches}</strong></span>
+        </div>
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono text-[var(--muted-foreground)]">Structured Markdown Preview (paste directly into Antigravity or dsh):</span>
+            <button id="btn-copy-md" class="px-3 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-mono font-bold clickable">📋 Copy Feedback</button>
+          </div>
+          <pre id="export-preview" class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 text-xs font-mono whitespace-pre-wrap max-h-[210px] overflow-y-auto"></pre>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)] text-xs font-mono">
+          <div class="flex flex-wrap gap-1.5">
+            <button id="btn-save-json" class="px-2.5 py-1 rounded border border-[var(--border)] clickable">↓ Save State JSON</button>
+            <label class="px-2.5 py-1 rounded border border-[var(--border)] clickable">↑ Load State JSON<input id="input-load-json" type="file" accept=".json" class="hidden" /></label>
+            <button id="btn-svg-snap" class="px-2.5 py-1 rounded border border-[var(--border)] clickable">↓ SVG Snapshot</button>
+          </div>
+          <button id="btn-reset-state" class="px-2.5 py-1 rounded border border-[var(--error)] text-[var(--error)] clickable">Reset State</button>
+        </div>`;
+
+      const preview = document.getElementById('export-preview');
+      const ta = document.getElementById('overall-md');
+      const refreshPreview = () => { persisted.overallFeedbackMd = ta.value; saveState(); preview.textContent = buildMarkdownExport(); };
+      ta.addEventListener('input', refreshPreview);
+      refreshPreview();
+
+      document.getElementById('m-close').onclick = closeModal;
+      document.getElementById('btn-copy-md').onclick = async (e) => {
+        try { await navigator.clipboard.writeText(preview.textContent); e.target.textContent = '✓ Copied!'; }
+        catch { e.target.textContent = 'Select & Copy Preview'; }
+        setTimeout(() => { e.target.textContent = '📋 Copy Feedback'; }, 1600);
+      };
+      document.getElementById('btn-save-json').onclick = () => {
+        const blob = new Blob([JSON.stringify(persisted, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${MAP_DATA.mapId}-state.json`; a.click();
+      };
+      document.getElementById('input-load-json').onchange = (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        f.text().then(txt => { persisted = JSON.parse(txt); saveState(); closeModal(); renderAll(false); });
+      };
+      document.getElementById('btn-svg-snap').onclick = downloadCompositedSvgSnapshot;
+      document.getElementById('btn-reset-state').onclick = () => {
+        persisted = buildSeedState(); saveState(); closeModal(); renderAll(true);
+      };
+    }
+
+    function closeModal() {
+      document.getElementById('modal-overlay').classList.add('hidden');
+      updateHud();
+    }
+
+    // =========================================================================
+    // NAVIGATION + GLOBAL INTERACTION WIRING
+    // =========================================================================
+    function zoomTo(targetId, dir) {
+      runtime.lastAnimDir = dir;
+      persisted.zoomId = targetId;
+      closePopover();
+      trackEvent(targetId ? 'zoom_in' : 'zoom_out', targetId || 'root');
+      renderAll(true);
+    }
+
+    function renderAll(isViewTransition) {
+      flushDwell(Boolean(isViewTransition));
+      updateHud();
+      renderNavigation();
+      renderJourneyRail();
+      const vp = document.getElementById('viewport');
+      if (persisted.zoomId) renderZoomView(vp, persisted.zoomId);
+      else renderL0Workflow(vp);
+      renderTeachingAndLab();
+      renderPinsAndSketches();
+      runtime.lastAnimDir = 'none';
+      saveState();
+    }
+
+    document.getElementById('btn-prev').addEventListener('click', () => {
+      if (persisted.epIdx > 0) { persisted.epIdx--; closePopover(); trackEvent('step_prev', MAP_DATA.episodes[persisted.epIdx].id); renderAll(true); }
+    });
+    document.getElementById('btn-next').addEventListener('click', () => {
+      if (persisted.epIdx < MAP_DATA.episodes.length - 1) { persisted.epIdx++; closePopover(); trackEvent('step_next', MAP_DATA.episodes[persisted.epIdx].id); renderAll(true); }
+    });
+    document.getElementById('btn-big-back').addEventListener('click', () => {
+      const parent = persisted.zoomId ? (MAP_DATA.views[persisted.zoomId]?.parent || null) : null;
+      zoomTo(parent, 'out');
+    });
+    document.getElementById('btn-replay-lab').addEventListener('click', () => {
+      document.getElementById('lab-canvas').innerHTML = buildMiniLabSVG(MAP_DATA.episodes[persisted.epIdx]);
+    });
+    document.getElementById('btn-overall-feedback').addEventListener('click', () => openModal('feedback'));
+    document.getElementById('tool-explore').addEventListener('click', () => { runtime.toolMode = 'explore'; updateHud(); });
+    document.getElementById('tool-sketch').addEventListener('click', () => { runtime.toolMode = 'sketch'; closePopover(); updateHud(); });
+    document.getElementById('btn-exit-sketch').addEventListener('click', () => { runtime.toolMode = 'explore'; updateHud(); });
+    document.getElementById('btn-undo-sketch').addEventListener('click', () => {
+      const arr = persisted.sketchesByView[currentViewKey()]; if (arr && arr.length) arr.pop(); renderAll(false);
+    });
+    document.getElementById('btn-clear-sketch').addEventListener('click', () => {
+      persisted.sketchesByView[currentViewKey()] = []; renderAll(false);
+    });
+
+    document.querySelectorAll('.shape-tool-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        runtime.shapeTool = btn.dataset.shape;
+        document.querySelectorAll('.shape-tool-btn').forEach(b => {
+          const active = b.dataset.shape === runtime.shapeTool;
+          b.className = `shape-tool-btn px-2 py-0.5 rounded text-xs clickable ${active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-bold' : 'text-[var(--muted-foreground)]'}`;
+        });
+      });
+    });
+    document.querySelectorAll('.ink-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        runtime.inkColor = btn.dataset.ink; runtime.inkName = btn.dataset.inkname;
+        document.querySelectorAll('.ink-btn').forEach(b => { b.style.borderWidth = b === btn ? '2px' : '1px'; });
+      });
+    });
+
+    document.addEventListener('click', (e) => {
+      document.getElementById('ctx-menu').classList.add('hidden');
+      if (!document.body.contains(e.target)) return;
+      const likeBtn = e.target.closest('[data-like-target]');
+      if (likeBtn) { e.stopPropagation(); toggleLike(likeBtn.dataset.likeTarget); return; }
+      const pinBtn = e.target.closest('[data-quick-pin]');
+      if (pinBtn) {
+        e.stopPropagation();
+        const r = document.getElementById('stage').getBoundingClientRect();
+        openPinEditor({ target: pinBtn.dataset.quickPin, xPct: Math.min(92, Math.max(8, ((e.clientX - r.left) / r.width) * 100)), yPct: Math.min(92, Math.max(8, ((e.clientY - r.top) / r.height) * 100)) });
+        return;
+      }
+      const gloss = e.target.closest('.gloss-chip');
+      if (gloss) {
+        e.stopPropagation();
+        const insidePop = Boolean(gloss.closest('#popover'));
+        openPopover('glossary', gloss.dataset.gloss, gloss, insidePop);
+        return;
+      }
+      if (!e.target.closest('#popover,.svg-badge,[data-inline-btype],[data-card-detail]')) closePopover();
+    });
+
+    // Right-Click Anywhere on the Document (Header, Stage, Popovers, Cards, Footer)
+    document.addEventListener('contextmenu', (e) => {
+      if (e.target.closest('input,textarea')) return;
+      e.preventDefault();
+      const targetEl = e.target.closest('[data-annotatable]');
+      const target = targetEl ? targetEl.dataset.annotatable : currentViewKey();
+      const r = document.getElementById('stage').getBoundingClientRect();
+      const xPct = Number(Math.min(95, Math.max(5, ((e.clientX - r.left) / (r.width || 1)) * 100)).toFixed(1));
+      const yPct = Number(Math.min(95, Math.max(5, ((e.clientY - r.top) / (r.height || 1)) * 100)).toFixed(1));
+      const menu = document.getElementById('ctx-menu');
+      document.getElementById('ctx-target-label').textContent = target;
+      menu.style.left = `${Math.min(window.innerWidth - 260, e.clientX)}px`;
+      menu.style.top = `${Math.min(window.innerHeight - 220, e.clientY)}px`;
+      menu.classList.remove('hidden');
+
+      document.getElementById('ctx-like').onclick = () => { menu.classList.add('hidden'); toggleLike(target); };
+      document.getElementById('ctx-add-pin').onclick = () => { menu.classList.add('hidden'); closePopover(); openPinEditor({ target, xPct, yPct }); };
+      document.getElementById('ctx-stamp-explain').onclick = () => { menu.classList.add('hidden'); closePopover(); openPinEditor({ target, xPct, yPct, stamps: ['? Explain Deeper'] }); };
+      document.getElementById('ctx-stamp-risk').onclick = () => { menu.classList.add('hidden'); closePopover(); openPinEditor({ target, xPct, yPct, stamps: ['⚠ Flag Risk'] }); };
+      document.getElementById('ctx-stamp-simplify').onclick = () => { menu.classList.add('hidden'); closePopover(); openPinEditor({ target, xPct, yPct, stamps: ['✂ Simplify'] }); };
+      document.getElementById('ctx-sketch').onclick = () => { menu.classList.add('hidden'); closePopover(); runtime.toolMode = 'sketch'; updateHud(); };
+    });
+
+    // Highlight-to-Quote Anywhere in the App
+    document.addEventListener('mouseup', () => {
+      const sel = window.getSelection();
+      const txt = sel ? sel.toString().trim() : '';
+      const pill = document.getElementById('selection-pill');
+      if (txt.length >= 6 && sel.anchorNode && document.getElementById('app').contains(sel.anchorNode)) {
+        const range = sel.getRangeAt(0).getBoundingClientRect();
+        runtime.pendingSelection = { quote: txt.slice(0, 180), target: sel.anchorNode.parentElement?.closest('[data-annotatable]')?.dataset.annotatable || currentViewKey() };
+        document.getElementById('selection-preview').textContent = `"${runtime.pendingSelection.quote}"`;
+        pill.style.left = `${Math.max(12, Math.min(window.innerWidth - 280, range.left))}px`;
+        pill.style.top = `${Math.max(12, range.top - 40)}px`;
+        pill.classList.remove('hidden');
+      } else {
+        pill.classList.add('hidden');
+      }
+    });
+    document.getElementById('btn-quote-comment').addEventListener('click', () => {
+      document.getElementById('selection-pill').classList.add('hidden');
+      if (!runtime.pendingSelection) return;
+      openPinEditor({ target: runtime.pendingSelection.target, quote: runtime.pendingSelection.quote, xPct: 50, yPct: 35 });
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (e.key === 'Escape') {
+        if (!document.getElementById('modal-overlay').classList.contains('hidden')) closeModal();
+        else if (!document.getElementById('popover').classList.contains('hidden')) closePopover();
+        else if (persisted.zoomId) zoomTo(MAP_DATA.views[persisted.zoomId]?.parent || null, 'out');
+      }
+      if (!persisted.zoomId && e.key === 'ArrowRight' && persisted.epIdx < MAP_DATA.episodes.length - 1) { persisted.epIdx++; renderAll(true); }
+      if (!persisted.zoomId && e.key === 'ArrowLeft' && persisted.epIdx > 0) { persisted.epIdx--; renderAll(true); }
+    });
+
+    renderAll(true);
+  </script>
+</body>
+</html>

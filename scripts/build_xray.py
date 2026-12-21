@@ -162,6 +162,18 @@ def scan_repo(repo: Path) -> dict:
 
     recipes = parse_just_recipes(repo / "justfile")
 
+    # Auto-discover sibling visual mental models for cross-document navigation
+    linked_maps: list[dict] = []
+    docs_dir = repo / "docs"
+    if (docs_dir / "architecture.html").exists():
+        linked_maps.append({"label": "System Architecture", "href": "architecture.html"})
+    if (docs_dir / "specs").is_dir():
+        for sp in sorted((docs_dir / "specs").glob("*.map.html"))[:3]:
+            linked_maps.append({"label": f"Spec: {sp.stem.replace('.map', '')}", "href": f"specs/{sp.name}"})
+    if (docs_dir / "reviews").is_dir():
+        for rp in sorted((docs_dir / "reviews").glob("*.review.html"))[-3:]:
+            linked_maps.append({"label": f"Review: {rp.stem.replace('.review', '')}", "href": f"reviews/{rp.name}"})
+
     return {
         "repo_name": repo.name,
         "agents_files": agents_files,
@@ -172,6 +184,7 @@ def scan_repo(repo: Path) -> dict:
         "dsh_patch": dsh_patch,
         "worktrees_ignored": worktrees_ignored,
         "recipes": recipes,
+        "linked_maps": linked_maps,
     }
 
 
@@ -429,6 +442,7 @@ def build_xray_map(scan: dict) -> dict:
         "title": f"{repo_name} — Harness X-Ray",
         "rootLabel": f"{repo_name} Harness",
         "mapFile": "docs/harness-xray.html",
+        "linkedMaps": scan.get("linked_maps", []),
         "lanes": [
             {"label": "TIER 3 · CONTEXT", "sub": "Always-on AGENTS.md", "color": "var(--chart-2)"},
             {"label": "TIER 2 · SKILLS", "sub": "On-demand AAIF SKILL.md", "color": "var(--primary)"},

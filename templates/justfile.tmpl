@@ -20,6 +20,18 @@ check-secrets:
 xray:
     python3 .agents/core-tools/scripts/build_xray.py --repo . --out docs/harness-xray.html
 
+# Build deterministic Living Architecture Map (or enrich docs/architecture.map.json via core-arch-map)
+arch-map out="docs/architecture.html":
+    python3 .agents/core-tools/scripts/build_arch.py --repo . --out "{{out}}"
+
+# Build Visual Change Review Map from a git range (committed audit trail under docs/reviews/)
+review-map range="HEAD~1..HEAD" out="docs/reviews/latest.review.html":
+    python3 .agents/core-tools/scripts/build_diff_map.py --repo . --range "{{range}}" --out "{{out}}"
+
+# Compile any visual map JSON into an interactive Feynman Alignment Map
+render-map data out:
+    python3 .agents/core-tools/engine/render_map.py --data "{{data}}" --out "{{out}}"
+
 # Sync pinned universal skills & tools from compound-core (Q1 default)
 sync-core:
     python3 .agents/core-tools/scripts/sync_core.py --repo . sync

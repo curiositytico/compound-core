@@ -226,6 +226,42 @@ class CompoundCoreTests(unittest.TestCase):
         self.assertIn("@deepseek-ai/dsh-credentials-local", patch_yml)
         self.assertIn("disabled: false", patch_yml)
 
+        # 5. Tier-1 guard: ensure Feynman Engine supports Diff tab, Commodity I/O strip, and Linked Map portals
+        self.assertIn("renderDiffHtml", engine_html)
+        self.assertIn("tc-io", engine_html)
+        self.assertIn("navigateToLinkedMap", engine_html)
+        self.assertIn("btn-linked-back", engine_html)
+
+    def test_build_diff_map_and_build_arch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_diff_json = Path(tmp) / "review.json"
+            out_diff_html = Path(tmp) / "review.html"
+            out_arch_html = Path(tmp) / "arch.html"
+            # Run build_diff_map against real compound-core git history (v1.2.2..v1.3.0)
+            r_diff = subprocess.run([
+                sys.executable, str(CORE / "scripts/build_diff_map.py"),
+                "--repo", str(CORE), "--core", str(CORE),
+                "--range", "v1.2.2..v1.3.0",
+                "--skeleton-out", str(out_diff_json),
+                "--out", str(out_diff_html),
+            ], capture_output=True, text=True)
+            self.assertEqual(r_diff.returncode, 0, r_diff.stderr)
+            diff_data = json.loads(out_diff_json.read_text(encoding="utf-8"))
+            self.assertGreaterEqual(len(diff_data["episodes"]), 3)
+            # Confirm real + / - diff lines were extracted into detail.diff
+            all_cards = [c for v in diff_data["views"].values() for c in v["cards"]]
+            self.assertTrue(any("--auto" in (c.get("detail") or {}).get("diff", "") for c in all_cards))
+
+            # Run build_arch against compound-core
+            r_arch = subprocess.run([
+                sys.executable, str(CORE / "scripts/build_arch.py"),
+                "--repo", str(CORE), "--core", str(CORE),
+                "--out", str(out_arch_html),
+            ], capture_output=True, text=True)
+            self.assertEqual(r_arch.returncode, 0, r_arch.stderr)
+            self.assertTrue(out_arch_html.exists())
+            self.assertIn("scripts/", out_arch_html.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
