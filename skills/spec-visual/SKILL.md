@@ -21,9 +21,12 @@ Use this skill during **Stage 1 (Frame)** to align human and AI mental models be
 1. Author a clean JSON map data file (e.g., `docs/specs/NNN.map.json`) defining:
    - `title`, `subtitle`, `mapId`
    - `episodes` (manual-advance guided steps — **never auto-run**)
-   - `views` (zoomable L1/L2 detail cards with domain summaries — **zero meta-UI clutter**)
-   - `questions` (`?` open design decisions with `context`, `extended`, `recommendation`, `why`)
-   - `keystones` (`!` critical invariants with `summary`, `why`, `breaks`)
+   - `views` (multi-level L1/L2 zoomable views with pure domain summaries — **zero meta-UI clutter**)
+   - **Depth & Explainability Rule:** Never leave a card representing a complex artifact or group of items as a dead-end summary:
+     - For a **group of artifacts** (e.g., 7 skills, multiple tools, or `justfile` recipes), make the card `kind: "container"` with `zoomTarget: "z_..."` leading to an L2 view.
+     - For **individual complex artifacts**, add `detail: { "what": "...", "why": "...", "how": "..." }` so clicking the card opens an anchored deep-dive popover (`What It Does` · `Why It Works` · `How To Use`).
+   - `questions` (`?` open design decisions with clean IDs like `q1`, `q2` and `context`, `extended`, `recommendation`, `why`)
+   - `keystones` (`!` critical invariants with clean IDs like `k1`, `k2` and `summary`, `why`, `breaks`)
    - Inline `[[glossary-id|Label]]` chips for domain concepts
 2. Compile into a self-contained offline HTML map via `compound-core/engine/render_map.py` (or `.agents/core-tools/engine/render_map.py`):
    ```bash

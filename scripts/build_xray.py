@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Generate an interactive Repo Harness X-Ray (`docs/harness-xray.html`).
 
-Scans any repository's real AGENTS.md budgets, .agents/skills/*/SKILL.md metadata,
-.agents/core.lock pin status, Antigravity hooks.json, dsh cordis.patch.yml,
-justfile Tier-1 recipes, and .gitignore worktree hygiene — then compiles them
-directly into the Feynman Alignment Whiteboard Engine.
+Scans any repository's real AGENTS.md budgets, .agents/skills/*/SKILL.md metadata &
+sections, .agents/core.lock pin status, Antigravity hooks.json, dsh cordis.patch.yml,
+justfile Tier-1 recipes (including comments + commands for L2 deep dives!), and
+.gitignore worktree hygiene — then compiles them into the Feynman Alignment Whiteboard.
 
 Zero third-party dependencies (Python 3 stdlib only).
 """
@@ -22,31 +22,70 @@ AGY_RULE_BYTE_CAP = 24 * 1024  # 24 KB Antigravity per-file cap
 DSH_RULE_BYTE_CAP = 64 * 1024  # 64 KB dsh default maxBytes
 
 
-def parse_frontmatter(skill_md: Path) -> tuple[str, str]:
+def parse_skill_md(skill_md: Path) -> dict:
     text = skill_md.read_text(encoding="utf-8")
     name = skill_md.parent.name
     desc = "No frontmatter description."
+    body = text
     if text.startswith("---"):
         parts = text.split("---", 2)
         if len(parts) >= 3:
             fm = parts[1]
+            body = parts[2].strip()
             nm = re.search(r"^name\s*:\s*(.+)$", fm, re.MULTILINE)
             dm = re.search(r"^description\s*:\s*(.+)$", fm, re.MULTILINE)
             if nm:
                 name = nm.group(1).strip().strip("\"'")
             if dm:
                 desc = dm.group(1).strip().strip("\"'")
-    return name, desc
+    headings = [re.sub(r"^#+\s*", "", ln).strip() for ln in body.splitlines() if ln.startswith("## ")]
+    code_match = re.search(r"```(?:bash|sh)?\n(.*?)```", body, re.DOTALL)
+    sample_cmd = code_match.group(1).strip().splitlines()[0] if code_match else f"Invoke skill `{name}` inside Antigravity or `dsh`"
+    return {
+        "name": name,
+        "description": desc,
+        "headings": headings[:5],
+        "sample_cmd": sample_cmd,
+    }
 
 
-def parse_just_recipes(justfile: Path) -> list[str]:
+def parse_just_recipes(justfile: Path) -> list[dict]:
     if not justfile.exists():
         return []
-    recipes = []
-    for line in justfile.read_text(encoding="utf-8").splitlines():
-        m = re.match(r"^([a-zA-Z][a-zA-Z0-9_-]*)(?:\s+[^:]*)?:(?!=)", line)
+    lines = justfile.read_text(encoding="utf-8").splitlines()
+    recipes: list[dict] = []
+    pending_comment = ""
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith("#"):
+            pending_comment = line.lstrip("#").strip()
+            i += 1
+            continue
+        m = re.match(r"^([a-zA-Z][a-zA-Z0-9_-]*)(?:\s+([^:]*))?:(?!=)\s*(.*)$", line)
         if m and m.group(1) not in {"set", "alias", "export"}:
-            recipes.append(m.group(1))
+            rname = m.group(1)
+            rargs = (m.group(2) or "").strip()
+            rdeps = (m.group(3) or "").strip()
+            body_lines: list[str] = []
+            j = i + 1
+            while j < len(lines) and (lines[j].startswith("    ") or lines[j].startswith("\t") or not lines[j].strip()):
+                if lines[j].strip():
+                    body_lines.append(lines[j].strip())
+                j += 1
+            recipes.append({
+                "name": rname,
+                "args": rargs,
+                "deps": rdeps,
+                "doc": pending_comment or f"Runs `{rname}` task.",
+                "commands": body_lines,
+            })
+            pending_comment = ""
+            i = j
+            continue
+        if not line.strip():
+            pending_comment = ""
+        i += 1
     return recipes
 
 
@@ -57,15 +96,16 @@ def scan_repo(repo: Path) -> dict:
         if any(part in skip_dirs for part in p.relative_to(repo).parts):
             continue
         raw = p.read_bytes()
-        lines = len(raw.decode("utf-8", errors="replace").splitlines())
+        text = raw.decode("utf-8", errors="replace")
+        headings = [re.sub(r"^#+\s*", "", ln).strip() for ln in text.splitlines() if ln.startswith("## ")]
         agents_files.append({
             "path": p.relative_to(repo).as_posix(),
-            "lines": lines,
+            "lines": len(text.splitlines()),
             "bytes": len(raw),
             "over_agy_cap": len(raw) > AGY_RULE_BYTE_CAP,
+            "headings": headings[:5],
         })
 
-    # Discover skills in `.agents/skills/` (spoke) OR `skills/` (when running inside compound-core itself)
     skills_roots = []
     if (repo / ".agents/skills").is_dir():
         skills_roots.append((repo / ".agents/skills", False))
@@ -78,12 +118,12 @@ def scan_repo(repo: Path) -> dict:
         for entry in sorted(sroot.iterdir()):
             skill_md = entry / "SKILL.md"
             if entry.is_dir() and skill_md.exists():
-                name, desc = parse_frontmatter(skill_md)
+                parsed = parse_skill_md(skill_md)
                 item = {
                     "dir": entry.name,
-                    "name": name,
-                    "description": desc,
+                    "rel_path": skill_md.relative_to(repo).as_posix(),
                     "is_symlink": entry.is_symlink(),
+                    **parsed,
                 }
                 if is_hub_dir or entry.name.startswith("core-"):
                     core_skills.append(item)
@@ -134,6 +174,27 @@ def scan_repo(repo: Path) -> dict:
     }
 
 
+def explain_recipe_why(r: dict) -> str:
+    n = r["name"]
+    if n == "check":
+        return "Single Default-FAIL quality gate invoked identically by Antigravity, `dsh`, and humans before any handoff or merge (0 LLM tokens)."
+    if "rust" in n:
+        return "Compiles and tests Rust deterministically while `compact-output.sh` suppresses verbose passing logs so agents preserve context budget."
+    if "math" in n:
+        return "LLMs routinely slip on arithmetic and totals. `verify_math.py` checks `.md` tables, inline `math-check` assertions, `.csv`, and `.xlsx` mechanically."
+    if "secret" in n:
+        return "Prevents accidental API keys or private keys from ever entering Git history."
+    if "xray" in n:
+        return "Keeps `.agents/` transparent and auditable instead of letting agent instructions silently bloat over time."
+    if "sync" in n or "core" in n:
+        return "Keeps pinned `core-*` skills and scripts synchronized with `compound-core` with SHA-256 drift detection (`Q1`)."
+    if "handoff" in n:
+        return "Enforces clean Git commits, worktree hygiene, Q2 single-threaded defaults, and max-3x audit bounce caps before handing off to `dsh`."
+    if "render" in n:
+        return "Compiles lightweight JSON visual specs into interactive Feynman Alignment Maps using the shared engine."
+    return "Standardized language-agnostic command runnable identically across Antigravity, `dsh`, and CI."
+
+
 def build_xray_map(scan: dict) -> dict:
     repo_name = scan["repo_name"]
     total_agents_bytes = sum(f["bytes"] for f in scan["agents_files"])
@@ -141,6 +202,7 @@ def build_xray_map(scan: dict) -> dict:
     sync_mode = (scan["lock"] or {}).get("mode", "hub-source" if scan["core_skills"] else "unlinked")
     core_ver = (scan["lock"] or {}).get("version", "local-hub")
     worktrees_ok = scan["worktrees_ignored"]
+    recipes = scan["recipes"]
 
     t3_cards = [
         {
@@ -150,17 +212,18 @@ def build_xray_map(scan: dict) -> dict:
             "color": "var(--error)" if af["over_agy_cap"] else "var(--chart-2)",
             "kind": "leaf",
             "body": (
-                f"Loaded hierarchically by Antigravity (24 KB cap) and `dsh` (64 KB cap). "
+                "Loaded hierarchically by Antigravity (24 KB cap) and `dsh` (64 KB cap). "
                 + ("⚠ Exceeds 24 KB Antigravity cap!" if af["over_agy_cap"] else "Well within context budget.")
             ),
+            "detail": {
+                "what": f"`{af['path']}` ({af['lines']} lines, {af['bytes']} bytes). Sections: " + (", ".join(f"`{h}`" for h in af["headings"]) if af["headings"] else "Top-level orientation."),
+                "why": "Always-on [[tier-3|Tier 3]] orientation read identically by both Antigravity and `dsh` so neither harness needs proprietary setup prompts.",
+                "how": f"Keep under ~150 lines ({round(af['bytes'] / AGY_RULE_BYTE_CAP * 100, 1)}% of Antigravity's 24 KB cap used). Move heavy procedures into `.agents/skills/`.",
+            },
         }
         for i, af in enumerate(scan["agents_files"])
     ] or [{
-        "id": "ag_none",
-        "title": "No AGENTS.md found",
-        "tag": "Missing",
-        "color": "var(--error)",
-        "kind": "leaf",
+        "id": "ag_none", "title": "No AGENTS.md found", "tag": "Missing", "color": "var(--error)", "kind": "leaf",
         "body": "Add a lean root `AGENTS.md` (~80 lines) so Antigravity and `dsh` share one orientation map.",
     }]
 
@@ -172,6 +235,11 @@ def build_xray_map(scan: dict) -> dict:
             "color": "var(--warning)" if sk["is_symlink"] else "var(--primary)",
             "kind": "leaf",
             "body": sk["description"],
+            "detail": {
+                "what": f"Portable AAIF skill at `{sk['rel_path']}`. Playbook sections: " + (", ".join(f"`{h}`" for h in sk["headings"]) if sk["headings"] else "Core operating instructions."),
+                "why": "Progressive disclosure (~100 tokens idle metadata). Only loads its full instructions when relevant, and works identically in Antigravity and `dsh`.",
+                "how": f"Ask either agent to apply `{sk['name']}` — or run: `{sk['sample_cmd']}`",
+            },
         }
         for i, sk in enumerate(scan["core_skills"])
     ] + [
@@ -182,27 +250,50 @@ def build_xray_map(scan: dict) -> dict:
             "color": "var(--success)",
             "kind": "leaf",
             "body": sk["description"],
+            "detail": {
+                "what": f"Domain-specific local skill at `{sk['rel_path']}` (Bucket 1 of [[two-bucket|Two-Bucket Filter]]).",
+                "why": "Captures conventions unique to this repository without polluting `compound-core` or other projects.",
+                "how": f"Preserved untouched whenever you run `just sync-core`. Edit `{sk['rel_path']}` directly.",
+            },
         }
         for i, sk in enumerate(scan["local_skills"])
     ] or [{
-        "id": "sk_none",
-        "title": "No Skills Discovered",
-        "tag": "Empty",
-        "color": "var(--warning)",
-        "kind": "leaf",
+        "id": "sk_none", "title": "No Skills Discovered", "tag": "Empty", "color": "var(--warning)", "kind": "leaf",
         "body": "Run `just sync-core` to install portable `core-*` AAIF skills.",
     }]
+
+    recipe_cards = [
+        {
+            "id": f"rec_{i}",
+            "title": f"just {r['name']}" + (f" {r['args']}" if r["args"] else ""),
+            "tag": f"runs: {r['deps']}" if r["deps"] else "Tier-1 Command",
+            "color": "var(--success)" if r["name"] in {"check", "rust-check", "verify-math", "check-secrets"} else "var(--primary)",
+            "kind": "leaf",
+            "body": r["doc"],
+            "detail": {
+                "what": r["doc"] + (f" Orchestrates dependent recipes: `{r['deps']}`." if r["deps"] else ""),
+                "why": explain_recipe_why(r),
+                "how": (
+                    "Exact command(s): " + " ; ".join(f"`{cmd}`" for cmd in r["commands"][:3])
+                    if r["commands"] else f"Run `just {r['name']}` at repo root."
+                ),
+            },
+        }
+        for i, r in enumerate(recipes)
+    ]
 
     t1_cards = [
         {
             "id": "t1_just",
-            "title": f"justfile ({len(scan['recipes'])} recipes)",
+            "title": f"justfile ({len(recipes)} recipes)",
             "tag": "[[tier-1|Tier 1]] Runner",
             "color": "var(--success)",
-            "kind": "leaf",
+            "kind": "container" if recipes else "leaf",
+            "zoomTarget": "z_t1_recipes" if recipes else None,
             "body": (
-                "Discovered recipes: " + ", ".join(f"`just {r}`" for r in scan["recipes"][:10])
-                if scan["recipes"] else "No `justfile` found at repository root."
+                "Deterministic validations & workflows: " + ", ".join(f"`just {r['name']}`" for r in recipes[:8])
+                + (f" (+{len(recipes) - 8} more)" if len(recipes) > 8 else "")
+                if recipes else "No `justfile` found at repository root."
             ),
         },
         {
@@ -215,6 +306,11 @@ def build_xray_map(scan: dict) -> dict:
                 "`.agents/worktrees/` is ignored in `.gitignore` — safe for parallel `dsh` worktrees."
                 if worktrees_ok else "Add `.agents/worktrees/` to `.gitignore` immediately!"
             ),
+            "detail": {
+                "what": "Checks `.gitignore` for `.agents/worktrees/` before allowing `dsh` parallel worktrees.",
+                "why": "`dsh` creates linked Git checkouts under `.agents/worktrees/`. Without this ignore rule, `git add .` can corrupt history.",
+                "how": "Verified automatically by both `just xray` and `just handoff-dsh`.",
+            },
         },
         {
             "id": "t1_lock",
@@ -226,6 +322,11 @@ def build_xray_map(scan: dict) -> dict:
                 "Pinned copy sync active (`Q1`). Zero drift against `compound-core`."
                 if sync_mode == "pinned-copy" else f"Current mode: `{sync_mode}`."
             ),
+            "detail": {
+                "what": f"Tracks exact `compound-core` tag (`{core_ver}`) and SHA-256 digests of every synced skill and tool in `.agents/core.lock`.",
+                "why": "Guarantees reproducible agent behavior across machines and detects accidental local edits to synced `core-*` files.",
+                "how": "Run `just core-status` to check drift, `just sync-core` to pull Hub upgrades, or `just dev-link-core` while actively editing Core.",
+            },
         },
     ]
 
@@ -240,6 +341,11 @@ def build_xray_map(scan: dict) -> dict:
                 "Active named hooks: " + ", ".join(f"`{h}`" for h in scan["hooks_names"])
                 if scan["hooks_names"] else "No `.agents/hooks.json` configured."
             ),
+            "detail": {
+                "what": "Runs `block-secrets.sh` on Antigravity `PreToolUse` events (`run_command`, `write_file`, `edit_file`).",
+                "why": "Blocks API keys, private keys, and destructive shell patterns mechanically before execution (0 LLM tokens).",
+                "how": "Returns exit `0` with `{\"decision\":\"deny\"}` on match, honoring Antigravity's fail-open hook contract.",
+            },
         },
         {
             "id": "ad_dsh",
@@ -248,11 +354,51 @@ def build_xray_map(scan: dict) -> dict:
             "color": "var(--chart-3)",
             "kind": "leaf",
             "body": (
-                f"Patch overlay present at `{scan['dsh_patch']}` (compatible with `dsh --patch`)."
+                f"Patch overlay present at `{scan['dsh_patch']}` (validated on `dsh web` + `headless`)."
                 if scan["dsh_patch"] else "Uses default `dsh` profile settings."
             ),
+            "detail": {
+                "what": "Applies safe timeout (`120s`), instruction cap (`64 KB`), output pruning, and repeat-tool reminders to `dsh`.",
+                "why": "Keeps `dsh`-specific tuning isolated in one ~25-line YAML overlay while leaving all skills 100% harness-neutral.",
+                "how": "Passed automatically by `just handoff-dsh` via `dsh web --patch ...` or `dsh --profile headless --patch ...`.",
+            },
         },
     ]
+
+    views = {
+        "z_t3": {
+            "id": "z_t3", "mapFile": "docs/harness-xray.html", "parent": None, "epIdx": 0, "label": "Tier 3 · AGENTS.md",
+            "title": "Discovered AGENTS.md Files & Token Budgets",
+            "subtitle": "Click any file card to inspect sections and context-window headroom.",
+            "cards": t3_cards,
+        },
+        "z_t2": {
+            "id": "z_t2", "mapFile": "docs/harness-xray.html", "parent": None, "epIdx": 1, "label": "Tier 2 · Skills",
+            "title": "Installed Portable AAIF Skills",
+            "subtitle": "Click any skill card to explore what it does, why it works, and how to trigger it.",
+            "cards": t2_cards,
+        },
+        "z_t1": {
+            "id": "z_t1", "mapFile": "docs/harness-xray.html", "parent": None, "epIdx": 2, "label": "Tier 1 · Deterministic Gates",
+            "title": "Deterministic Checks, Sync Lock & Git Hygiene",
+            "subtitle": "Dive into `justfile` to inspect every mechanical validation recipe.",
+            "cards": t1_cards,
+        },
+        "z_ad": {
+            "id": "z_ad", "mapFile": "docs/harness-xray.html", "parent": None, "epIdx": 3, "label": "Thin Adapters",
+            "title": "Harness-Specific Configuration Surface",
+            "subtitle": "Click either adapter card to inspect how Antigravity and `dsh` stay cleanly isolated.",
+            "cards": adapter_cards,
+        },
+    }
+
+    if recipe_cards:
+        views["z_t1_recipes"] = {
+            "id": "z_t1_recipes", "mapFile": "docs/harness-xray.html", "parent": "z_t1", "epIdx": 2, "label": "justfile Recipes",
+            "title": f"Inside `justfile` ({len(recipe_cards)} Deterministic Recipes)",
+            "subtitle": "Click any recipe to see what it validates, why it catches defects at 0 LLM tokens, and the exact shell command.",
+            "cards": recipe_cards,
+        }
 
     return {
         "mapId": f"harness-xray-{re.sub(r'[^a-z0-9-]+', '-', repo_name.lower())}",
@@ -315,7 +461,7 @@ def build_xray_map(scan: dict) -> dict:
                 "lane": 1,
                 "nodeTitle": "AAIF Skills",
                 "nodeSub": f"{len(scan['core_skills'])} core · {len(scan['local_skills'])} local",
-                "teach": "Portable [[tier-2|Tier 2]] playbooks under `.agents/skills/*/SKILL.md` (~100 tokens idle metadata). Click to inspect every installed skill.",
+                "teach": "Portable [[tier-2|Tier 2]] playbooks under `.agents/skills/*/SKILL.md` (~100 tokens idle metadata). Click to inspect every installed skill in depth.",
                 "labTitle": "PROGRESSIVE SKILL DISCOVERY",
                 "labSteps": [
                     {"label": "core-*", "sub": f"{len(scan['core_skills'])} synced", "color": "var(--primary)"},
@@ -327,17 +473,17 @@ def build_xray_map(scan: dict) -> dict:
             {
                 "id": "t1",
                 "short": "Tier 1 · Gates",
-                "title": f"Tier 1 Deterministic Gates: {len(scan['recipes'])} just Recipes",
+                "title": f"Tier 1 Deterministic Gates: {len(recipes)} just Recipes",
                 "driver": "0 LLM Tokens · 100% Enforced",
                 "badge": "Worktrees OK ✓" if worktrees_ok else "Fix .gitignore!",
                 "color": "var(--success)" if worktrees_ok else "var(--error)",
                 "lane": 2,
                 "nodeTitle": "justfile Gates",
-                "nodeSub": f"{len(scan['recipes'])} recipes · Tier-1",
-                "teach": "Mechanical [[tier-1|Tier 1]] enforcement (`just check`, `just verify-math`, secret guards) catching bugs and math errors outside the LLM.",
+                "nodeSub": f"{len(recipes)} recipes · Tier-1",
+                "teach": "Mechanical [[tier-1|Tier 1]] enforcement (`just check`, `just verify-math`, secret guards) catching bugs and math errors outside the LLM. Dive in to inspect each check.",
                 "labTitle": "ZERO-TOKEN DETERMINISTIC GATE",
                 "labSteps": [
-                    {"label": "just check", "sub": f"{len(scan['recipes'])} recipes", "color": "var(--success)"},
+                    {"label": "just check", "sub": f"{len(recipes)} recipes", "color": "var(--success)"},
                     {"label": "Default-FAIL", "sub": "Exit 0 Only", "color": "var(--primary)"},
                 ],
                 "keystoneId": "k2",
@@ -363,32 +509,7 @@ def build_xray_map(scan: dict) -> dict:
             },
         ],
         "returnLoops": [],
-        "views": {
-            "z_t3": {
-                "id": "z_t3", "mapFile": "docs/harness-xray.html", "parent": None, "epIdx": 0, "label": "Tier 3 · AGENTS.md",
-                "title": "Discovered AGENTS.md Files & Token Budgets",
-                "subtitle": "Root and nested orientation files loaded automatically by Antigravity and dsh.",
-                "cards": t3_cards,
-            },
-            "z_t2": {
-                "id": "z_t2", "mapFile": "docs/harness-xray.html", "parent": None, "epIdx": 1, "label": "Tier 2 · Skills",
-                "title": "Installed Portable AAIF Skills",
-                "subtitle": "Universal `core-*` skills synced from `compound-core` alongside local repo skills.",
-                "cards": t2_cards,
-            },
-            "z_t1": {
-                "id": "z_t1", "mapFile": "docs/harness-xray.html", "parent": None, "epIdx": 2, "label": "Tier 1 · Deterministic Gates",
-                "title": "Deterministic Checks, Sync Lock & Git Hygiene",
-                "subtitle": "Zero-token guardrails enforced mechanically before every handoff and merge.",
-                "cards": t1_cards,
-            },
-            "z_ad": {
-                "id": "z_ad", "mapFile": "docs/harness-xray.html", "parent": None, "epIdx": 3, "label": "Thin Adapters",
-                "title": "Harness-Specific Configuration Surface",
-                "subtitle": "Minimal Antigravity and dsh adapters kept separate from portable skills.",
-                "cards": adapter_cards,
-            },
-        },
+        "views": views,
     }
 
 

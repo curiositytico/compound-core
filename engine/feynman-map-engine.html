@@ -285,7 +285,7 @@
         <div id="journey-dots" class="flex flex-wrap items-center justify-between gap-1 text-xs font-mono"></div>
       </div>
 
-      <div id="viewport" class="relative min-h-[348px]"></div>
+      <div id="viewport" class="relative min-h-[160px]"></div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 pt-1 border-t border-[var(--border)]">
         <div id="teaching-card" data-annotatable="Step Summary" class="annotatable-card relative lg:col-span-7 rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 flex flex-col justify-between gap-1.5">
@@ -497,7 +497,16 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const p = JSON.parse(raw);
-          if (p && p.version === '2.2-mlp') return p;
+          if (p && p.version === '2.2-mlp') {
+            // Prune stale decision/keystone IDs if the map schema evolved between versions
+            const validQ = new Set(Object.keys(MAP_DATA.questions || {}));
+            const validK = new Set(Object.keys(MAP_DATA.keystones || {}));
+            p.decisions = Object.fromEntries(Object.entries(p.decisions || {}).filter(([k]) => validQ.has(k)));
+            p.reviewedKeystones = Object.fromEntries(Object.entries(p.reviewedKeystones || {}).filter(([k]) => validK.has(k)));
+            if (p.zoomId && !(MAP_DATA.views && MAP_DATA.views[p.zoomId])) p.zoomId = null;
+            if (typeof p.epIdx !== 'number' || p.epIdx < 0 || p.epIdx >= MAP_DATA.episodes.length) p.epIdx = 0;
+            return p;
+          }
         }
       } catch {}
       return buildSeedState();
@@ -634,8 +643,8 @@
     function renderAlignmentBar() {
       const qKeys = Object.keys(MAP_DATA.questions || {});
       const kKeys = Object.keys(MAP_DATA.keystones || {});
-      const tQ = qKeys.length, dQ = Object.keys(persisted.decisions).length;
-      const tK = kKeys.length, dK = Object.keys(persisted.reviewedKeystones).length;
+      const tQ = qKeys.length, dQ = qKeys.filter(id => Boolean(persisted.decisions[id])).length;
+      const tK = kKeys.length, dK = kKeys.filter(id => Boolean(persisted.reviewedKeystones[id])).length;
       const bar = document.getElementById('alignment-bar');
 
       if (tQ === 0 && tK === 0) {
@@ -806,10 +815,12 @@
         { label: 'LAYER 3', sub: 'Verification', color: 'var(--success)' }
       ];
       const eps = MAP_DATA.episodes;
+      const hasLoops = Array.isArray(MAP_DATA.returnLoops) && MAP_DATA.returnLoops.length > 0;
       const laneH = 66;
       const laneGap = 8;
-      const topPad = 14;
-      const svgH = topPad * 2 + lanes.length * laneH + (lanes.length - 1) * laneGap;
+      const topPad = hasLoops ? 36 : 14;
+      const bottomPad = 14;
+      const svgH = topPad + bottomPad + lanes.length * laneH + (lanes.length - 1) * laneGap;
       const laneY = idx => topPad + idx * (laneH + laneGap);
 
       const leftMargin = 166;
@@ -847,21 +858,27 @@
         return `<path id="flow-p-${i + 1}" class="flow-path ${cls}" d="${d}" stroke="${ep.color || 'var(--primary)'}" />`;
       }).join('');
 
-      const loopsHtml = (MAP_DATA.returnLoops || []).map((lp, idx) => {
+      const loopPathsHtml = [];
+      const loopLabelsHtml = [];
+      (MAP_DATA.returnLoops || []).forEach((lp) => {
         const a = nodePos[lp.fromEp];
         const b = nodePos[lp.toEp];
-        if (!a || !b) return '';
-        const topY = Math.min(a.y, b.y) - 18;
-        const d = `M ${a.cx} ${a.y} C ${a.cx} ${Math.max(6, topY - 12)}, ${b.cx} ${Math.max(6, topY - 12)}, ${b.cx} ${b.y}`;
+        if (!a || !b) return;
+        const arcApexY = 14;
+        const d = `M ${a.cx} ${a.y} C ${a.cx} ${arcApexY}, ${b.cx} ${arcApexY}, ${b.cx} ${b.y}`;
         const isActive = persisted.epIdx === lp.fromEp || persisted.epIdx === lp.toEp;
         const midX = Math.round((a.cx + b.cx) / 2);
         const col = lp.color || 'var(--error)';
-        return `<g data-annotatable="Loop: ${escapeHtml(lp.label)}">
-          <path class="return-loop-path ${isActive ? 'active' : ''}" d="${d}" stroke="${col}" />
-          <rect x="${midX - 66}" y="${Math.max(2, topY - 14)}" width="132" height="20" rx="10" fill="var(--card)" stroke="${col}" stroke-width="1.2" />
-          <text x="${midX}" y="${Math.max(16, topY)}" text-anchor="middle" font-size="11" font-weight="700" font-family="monospace" fill="${col}">${escapeHtml(lp.label)}</text>
-        </g>`;
-      }).join('');
+        const labelTxt = String(lp.label || 'Return Loop');
+        const pillW = Math.max(124, Math.ceil(labelTxt.length * 7.4) + 28);
+        const pillX = Math.max(12, Math.min(1108 - pillW, midX - Math.round(pillW / 2)));
+        const pillY = 4;
+        loopPathsHtml.push(`<path class="return-loop-path ${isActive ? 'active' : ''}" d="${d}" stroke="${col}" />`);
+        loopLabelsHtml.push(`<g data-annotatable="Loop: ${escapeHtml(labelTxt)}">
+          <rect x="${pillX}" y="${pillY}" width="${pillW}" height="22" rx="11" fill="var(--card)" stroke="${col}" stroke-width="1.5" />
+          <text x="${pillX + pillW / 2}" y="${pillY + 15}" text-anchor="middle" font-size="11" font-weight="700" font-family="monospace" fill="${col}">${escapeHtml(labelTxt)}</text>
+        </g>`);
+      });
 
       const nodesHtml = eps.map((ep, idx) => {
         const pos = nodePos[idx];
@@ -909,8 +926,9 @@
         <svg id="swim-svg" viewBox="0 0 1120 ${svgH}" class="w-full h-auto block select-none">
           ${laneBg}
           ${pathsHtml}
-          ${loopsHtml}
+          ${loopPathsHtml.join('')}
           ${nodesHtml}
+          ${loopLabelsHtml.join('')}
         </svg>
       </div>`;
 
@@ -954,10 +972,15 @@
             <p class="text-sm text-[var(--muted-foreground)] mt-0.5">${renderRichText(view.subtitle)}</p>
           </div>
           <div class="grid grid-cols-1 ${cols} gap-3">
-            ${view.cards.map(c => {
+            ${view.cards.map((c, cIdx) => {
               const targetName = `${view.label} > ${c.title}`;
               const isLiked = Boolean(persisted.likes[targetName]);
-              const cls = c.kind === 'container' ? 'card-container clickable' : (c.kind === 'linked' ? 'card-linked clickable' : 'card-leaf');
+              const hasDetail = Boolean(c.detail);
+              const cls = c.kind === 'container'
+                ? 'card-container clickable'
+                : (c.kind === 'linked'
+                  ? 'card-linked clickable'
+                  : (hasDetail ? 'card-leaf clickable hover:border-[var(--primary)]' : 'card-leaf'));
               let markerHtml = '';
               if (c.questionId && MAP_DATA.questions[c.questionId]) {
                 const resolved = Boolean(persisted.decisions[c.questionId]);
@@ -973,7 +996,8 @@
                 <div class="annotatable-card relative rounded-xl p-3.5 flex flex-col justify-between gap-2.5 transition ${cls}"
                      style="border-color:${c.kind === 'container' ? (c.color || 'var(--primary)') : ''}"
                      data-annotatable="${escapeHtml(targetName)}"
-                     ${c.zoomTarget ? `data-zoom-target="${c.zoomTarget}"` : ''}>
+                     ${c.zoomTarget ? `data-zoom-target="${c.zoomTarget}"` : ''}
+                     ${!c.zoomTarget && hasDetail ? `data-card-detail="${viewId}::${cIdx}"` : ''}>
                   <div class="space-y-1.5">
                     <div class="flex items-center justify-between gap-1.5">
                       <span class="text-xs font-mono px-2 py-0.5 rounded bg-[var(--secondary)]" style="color:${c.color || 'var(--primary)'}">${renderRichText(c.tag || '')}</span>
@@ -988,7 +1012,7 @@
                     <h4 class="text-sm font-bold text-[var(--foreground)]">${escapeHtml(c.title)}</h4>
                     <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${renderRichText(c.body)}</p>
                   </div>
-                  ${c.zoomTarget ? `<div class="text-xs font-mono font-semibold pt-1 border-t border-[var(--border)]" style="color:${c.color || 'var(--primary)'}">${c.kind === 'linked' ? '↗ Open Linked Map' : '⊕ Inspect Deeper →'}</div>` : ''}
+                  ${c.zoomTarget ? `<div class="text-xs font-mono font-semibold pt-1 border-t border-[var(--border)]" style="color:${c.color || 'var(--primary)'}">${c.kind === 'linked' ? '↗ Open Linked Map' : '⊕ Dive Deeper →'}</div>` : (hasDetail ? `<div class="text-xs font-mono font-semibold pt-1 border-t border-[var(--border)] text-[var(--primary)]">ⓘ Explain Deeper</div>` : '')}
                 </div>`;
             }).join('')}
           </div>
@@ -998,6 +1022,13 @@
         el.addEventListener('click', (e) => {
           if (e.target.closest('[data-inline-btype],[data-like-target],[data-quick-pin],.gloss-chip') || runtime.toolMode === 'sketch') return;
           zoomTo(el.dataset.zoomTarget, 'in');
+        });
+      });
+      vp.querySelectorAll('[data-card-detail]').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('[data-inline-btype],[data-like-target],[data-quick-pin],.gloss-chip') || runtime.toolMode === 'sketch') return;
+          e.stopPropagation();
+          openPopover('card_detail', el.dataset.cardDetail, el, false);
         });
       });
       vp.querySelectorAll('[data-inline-btype]').forEach(btn => {
@@ -1095,6 +1126,52 @@
 
       const hasBack = runtime.popoverStack.length > 1;
       const backBtnHtml = hasBack ? `<button id="pop-back" class="px-2 py-0.5 rounded border border-[var(--primary)] text-[var(--primary)] text-xs font-mono clickable">← Back</button>` : '';
+
+      if (top.type === 'card_detail') {
+        const [vId, cIdxStr] = String(top.id).split('::');
+        const view = MAP_DATA.views[vId];
+        const card = view && view.cards[Number(cIdxStr)];
+        if (!card || !card.detail) return;
+        const d = card.detail;
+        const cTarget = `${view.label} > ${card.title}`;
+        const tabs = [];
+        if (d.what) tabs.push({ key: 'what', label: 'What It Does', html: `<p class="text-sm leading-relaxed">${renderRichText(d.what)}</p>` });
+        if (d.why) tabs.push({ key: 'why', label: 'Why It Works', html: `<p class="text-sm leading-relaxed">${renderRichText(d.why)}</p>` });
+        if (d.how) tabs.push({ key: 'how', label: 'How To Use', html: `<p class="text-sm leading-relaxed">${renderRichText(d.how)}</p>` });
+        if (!tabs.length) return;
+        const lockedH = precalculateMaxBodyHeight(tabs.map(t => t.html));
+        let activeTab = tabs[0].key;
+
+        const drawDetail = () => {
+          const liked = Boolean(persisted.likes[cTarget]);
+          pop.dataset.annotatable = cTarget;
+          pop.innerHTML = `
+            <div class="anim-pop space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">${backBtnHtml}<span class="text-xs font-mono font-bold text-[var(--primary)]">ⓘ DEEP DIVE</span></div>
+                <div class="flex items-center gap-1">
+                  <button class="like-chip px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable" data-like-target="${escapeHtml(cTarget)}" data-liked="${liked}" title="Like">👍</button>
+                  <button id="pop-d-comment" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable" title="Comment">💬</button>
+                  <button id="pop-close" class="px-1.5 py-0.5 text-xs font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)] clickable">✕</button>
+                </div>
+              </div>
+              <h4 class="text-sm font-bold leading-snug">${escapeHtml(card.title)}</h4>
+              <div class="flex items-center gap-1">
+                ${tabs.map(t => `<button data-dtab="${t.key}" data-active="${t.key === activeTab}" class="tab-pill flex-1 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable">${t.label}</button>`).join('')}
+              </div>
+              <div style="min-height:${lockedH}px" class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5">${tabs.find(t => t.key === activeTab).html}</div>
+            </div>`;
+          positionPopover(pop, top.anchorEl);
+          document.getElementById('pop-close').addEventListener('click', (e) => { e.stopPropagation(); closePopover(); });
+          document.getElementById('pop-d-comment').addEventListener('click', (e) => {
+            e.stopPropagation(); closePopover(); openPinEditor({ target: cTarget, xPct: 50, yPct: 35 });
+          });
+          if (hasBack) document.getElementById('pop-back').addEventListener('click', (e) => { e.stopPropagation(); runtime.popoverStack.pop(); renderActivePopover(); });
+          pop.querySelectorAll('[data-dtab]').forEach(btn => btn.addEventListener('click', (e) => { e.stopPropagation(); activeTab = btn.dataset.dtab; drawDetail(); }));
+        };
+        drawDetail();
+        return;
+      }
 
       if (top.type === 'glossary') {
         const g = GLOSSARY[top.id];
@@ -1553,16 +1630,18 @@
         qKeys.forEach(qid => {
           const q = MAP_DATA.questions[qid];
           const dec = persisted.decisions[qid];
-          lines.push(`- **${qid.toUpperCase()} (${q.shortTitle}):** ${dec ? `${dec.mode === 'accepted' ? 'ACCEPTED REC' : 'CUSTOM OVERRIDE'} — ${dec.text}` : '[UNRESOLVED]'}`);
+          lines.push(`- **${formatBadgeId(qid, q.label)} (${q.shortTitle}):** ${dec ? `${dec.mode === 'accepted' ? 'ACCEPTED REC' : 'CUSTOM OVERRIDE'} — ${dec.text}` : '[UNRESOLVED]'}`);
         });
         lines.push('');
       }
       const kKeys = Object.keys(MAP_DATA.keystones || {});
       if (kKeys.length) {
-        lines.push(`### 2. Keystones Reviewed (${Object.keys(persisted.reviewedKeystones).length}/${kKeys.length})`);
+        const validReviewedCount = kKeys.filter(kid => Boolean(persisted.reviewedKeystones[kid])).length;
+        lines.push(`### 2. Keystones Reviewed (${validReviewedCount}/${kKeys.length})`);
         kKeys.forEach(kid => {
+          const k = MAP_DATA.keystones[kid];
           const r = persisted.reviewedKeystones[kid];
-          if (r && r.note) lines.push(`- **${kid.toUpperCase()}:** ${r.note}`);
+          if (r && r.note) lines.push(`- **${formatBadgeId(kid, k.label)}:** ${r.note}`);
         });
         lines.push('');
       }
@@ -1756,7 +1835,7 @@
         openPopover('glossary', gloss.dataset.gloss, gloss, insidePop);
         return;
       }
-      if (!e.target.closest('#popover,.svg-badge,[data-inline-btype]')) closePopover();
+      if (!e.target.closest('#popover,.svg-badge,[data-inline-btype],[data-card-detail]')) closePopover();
     });
 
     // Right-Click Anywhere on the Document (Header, Stage, Popovers, Cards, Footer)

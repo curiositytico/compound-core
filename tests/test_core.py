@@ -194,18 +194,23 @@ class CompoundCoreTests(unittest.TestCase):
             self.assertEqual(kv.get("name"), f"core-{sf.parent.name}", f"{sf} name mismatch")
             self.assertTrue(kv.get("description"), f"{sf} missing description")
 
-        # 2. Tier-1 guard: ensure Feynman Map Engine uses valid Tailwind URL, explicit modal z-index, and DOM detach guard
+        # 2. Tier-1 guard: ensure Feynman Map Engine uses valid Tailwind URL, explicit modal z-index, DOM detach guard,
+        #    stale localStorage ID pruning, dynamic return-loop pill widths, and clickable card_detail deep dives
         engine_html = (CORE / "engine/feynman-map-engine.html").read_text(encoding="utf-8")
         self.assertIn("https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js", engine_html)
         self.assertNotIn("external_hosted/tailwindcss", engine_html)
         self.assertIn("z-index: 90;", engine_html)
         self.assertNotIn("z-70", engine_html)
         self.assertIn("document.body.contains(e.target)", engine_html)
+        self.assertIn("validK.has(k)", engine_html)
+        self.assertIn("top.type === 'card_detail'", engine_html)
+        self.assertNotIn('width="132"', engine_html)
 
-        # 3. Tier-1 guard: ensure build_xray parses parameterized just recipes and emits clean K1/K2 IDs
+        # 3. Tier-1 guard: ensure build_xray parses parameterized just recipes, emits clean K1/K2 IDs, and builds L2 recipe deep dives
         xray_src = (CORE / "scripts/build_xray.py").read_text(encoding="utf-8")
         self.assertNotIn("x_k1", xray_src)
-        self.assertIn(':(?!=)', xray_src)
+        self.assertIn(":(?!=)", xray_src)
+        self.assertIn("z_t1_recipes", xray_src)
 
 
 if __name__ == "__main__":
