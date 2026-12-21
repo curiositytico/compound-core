@@ -44,7 +44,7 @@ def parse_just_recipes(justfile: Path) -> list[str]:
         return []
     recipes = []
     for line in justfile.read_text(encoding="utf-8").splitlines():
-        m = re.match(r"^([a-zA-Z][a-zA-Z0-9_-]*)(?:\s+[^:=]*)?:", line)
+        m = re.match(r"^([a-zA-Z][a-zA-Z0-9_-]*)(?:\s+[^:]*)?:(?!=)", line)
         if m and m.group(1) not in {"set", "alias", "export"}:
             recipes.append(m.group(1))
     return recipes
@@ -268,16 +268,16 @@ def build_xray_map(scan: dict) -> dict:
         ],
         "questions": {},
         "keystones": {
-            "x_k1": {
-                "id": "x_k1",
+            "k1": {
+                "id": "k1",
                 "ep": 0,
                 "title": "AGENTS.md Budget & Zero-Bloat Hygiene",
                 "summary": f"Found {len(scan['agents_files'])} `AGENTS.md` file(s) totaling {total_agents_bytes} bytes (Antigravity cap: 24,576 B/file).",
                 "why": "Every byte in `AGENTS.md` loads on every turn. Keeping it lean preserves reasoning headroom across both Antigravity and `dsh`.",
                 "breaks": "Bloated `AGENTS.md` files silently crowd out code context and dilute instruction adherence.",
             },
-            "x_k2": {
-                "id": "x_k2",
+            "k2": {
+                "id": "k2",
                 "ep": 2,
                 "title": "Worktree & Sync Hygiene Check",
                 "summary": f"`.agents/worktrees/` ignored: {'YES ✓' if worktrees_ok else 'NO ✗'} · Sync mode: `{sync_mode}`.",
@@ -302,7 +302,7 @@ def build_xray_map(scan: dict) -> dict:
                     {"label": "AGENTS.md", "sub": f"{total_agents_bytes} B", "color": "var(--chart-2)"},
                     {"label": "AGY + dsh", "sub": "Auto-Loaded", "color": "var(--primary)"},
                 ],
-                "keystoneId": "x_k1",
+                "keystoneId": "k1",
                 "zoomId": "z_t3",
             },
             {
@@ -340,7 +340,7 @@ def build_xray_map(scan: dict) -> dict:
                     {"label": "just check", "sub": f"{len(scan['recipes'])} recipes", "color": "var(--success)"},
                     {"label": "Default-FAIL", "sub": "Exit 0 Only", "color": "var(--primary)"},
                 ],
-                "keystoneId": "x_k2",
+                "keystoneId": "k2",
                 "zoomId": "z_t1",
             },
             {

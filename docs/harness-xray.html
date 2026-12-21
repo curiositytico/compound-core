@@ -192,6 +192,9 @@
       max-width: calc(100vw - 24px);
       box-shadow: 0 22px 54px rgba(0, 0, 0, 0.45);
     }
+    #modal-overlay {
+      z-index: 90;
+    }
     #measure-host {
       position: fixed;
       visibility: hidden;
@@ -208,7 +211,7 @@
   <div id="measure-host"></div>
 
   <div id="app" class="max-w-[1160px] mx-auto space-y-2.5">
-    <header class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+    <header data-annotatable="Header Bar" class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
       <div class="flex items-center gap-2.5 min-w-0">
         <div class="w-8 h-8 rounded-lg border border-[var(--border)] bg-[var(--card)] flex items-center justify-center shrink-0">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2.1">
@@ -275,7 +278,7 @@
         </div>
       </div>
 
-      <div id="journey-rail" class="space-y-1.5">
+      <div id="journey-rail" data-annotatable="Journey Progress Rail" class="space-y-1.5">
         <div class="h-1.5 w-full rounded-full bg-[var(--background)] overflow-hidden border border-[var(--border)]">
           <div id="journey-fill" class="h-full rounded-full transition-all duration-300" style="width: 20%; background: var(--primary);"></div>
         </div>
@@ -319,7 +322,7 @@
       <div id="pin-layer"></div>
     </div>
 
-    <footer class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-[var(--muted-foreground)] px-1">
+    <footer data-annotatable="Footer Shortcuts" class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-[var(--muted-foreground)] px-1">
       <div>Right-Click anywhere · Highlight text · Hover cards for 👍 / 💬 · ✎ Rect / Ellipse / Freehand</div>
       <div>Keyboard: <span class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">←</span> <span class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">→</span> step · <span class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]">Esc</span> close / back</div>
     </footer>
@@ -342,12 +345,12 @@
 
   <div id="popover" class="hidden rounded-xl border border-[var(--border)] bg-[var(--card)] p-4"></div>
 
-  <div id="modal-overlay" class="hidden fixed inset-0 z-70 bg-black/60 flex items-center justify-center p-4">
+  <div id="modal-overlay" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center p-4">
     <div id="modal-box" class="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3"></div>
   </div>
 
   <script>
-    const INJECTED_PAYLOAD = {"glossary": {"tier-1": {"term": "Tier 1 · Deterministic Enforcement", "short": "Compilers, linters, tests, math scripts — 0 LLM tokens, 100% enforced.", "definition": "Strongest rung on the Compounding Ladder (not a security tier). Rules enforced mechanically outside the LLM by compilers, test suites, shell guards, or math verifiers.", "example": "`cargo clippy -- -D warnings`, `just check`, or `verify_math.py`.", "source": "Compound Core · Compounding Ladder"}, "tier-2": {"term": "Tier 2 · Portable Agent Skills", "short": "On-demand `SKILL.md` playbooks (~100 tok metadata when idle).", "definition": "AAIF open-standard procedural packages under `.agents/skills/<name>/SKILL.md` discovered natively with progressive disclosure by both Antigravity and `dsh`.", "example": "`.agents/skills/core-adversarial-review/SKILL.md` synced via `just sync-core`.", "source": "Compound Core · Dual-Harness Architecture"}, "tier-3": {"term": "Tier 3 · Scoped Repo Context", "short": "Lean root + nested `AGENTS.md` orientation maps (~80–150 lines).", "definition": "Always-on repository navigation files providing exact commands, directory layout, and hard invariants without bloating the context window.", "example": "Root `AGENTS.md` (under 24 KB Antigravity cap) + optional nested `crates/parser/AGENTS.md`.", "source": "Compound Core · Context Engineering"}, "default-fail": {"term": "Default-FAIL Contract", "short": "Every acceptance criterion starts UNVERIFIED until concrete proof passes.", "definition": "Prevents premature agent completion by requiring empirical proof — passing `just check` output, live spike logs, primary citations, or verified screenshots.", "example": "No PR merges until `just check` exits 0 and fresh-context verification passes.", "source": "Compound Core · Verification Oracles"}, "frozen-seam": {"term": "Frozen Interface Seam", "short": "Locked schema or trait contract required before spawning parallel worktrees.", "definition": "Single-threaded execution is the default. Parallel `dsh` worktrees unlock ONLY when `spec.md` locks an explicit interface boundary between independent modules.", "example": "Frozen JSON schema or Rust trait shared between `crates/core/` and `web/`.", "source": "Compound Core · Q2 Parallelism Rule"}, "two-bucket": {"term": "Two-Bucket Compounding Filter", "short": "Domain lessons stay LOCAL; universal process upgrades promote to CORE.", "definition": "Prevents cross-project pollution while letting independent Software, Investigation, and Analytical repos continuously strengthen `compound-core`.", "example": "App regression tests stay local; a better `verify_math.py` check promotes to `compound-core`.", "source": "Compound Core · Stage 5 Compounding"}, "seatbelt": {"term": "macOS Seatbelt Sandbox (dsh)", "short": "OS-level fail-closed workspace confinement during autonomous builds.", "definition": "`dsh` isolates shell commands inside `@deepseek-ai/dsh-sandbox-local` (`workspace-write` mode), allowing fast autonomous iteration without risking host files.", "example": "`dsh --profile headless --permission-mode workspace-write ...`", "source": "Compound Core · dsh Adapter"}, "worktree": {"term": "Isolated Git Worktree", "short": "Separate linked checkout under `.agents/worktrees/` for parallel agents.", "definition": "Allows two agents to build independent modules concurrently on separate branches without colliding on the same working tree. Always listed in `.gitignore`.", "example": "`.agents/worktrees/feat-parser` and `.agents/worktrees/feat-ui`.", "source": "Compound Core · Day-0 Hygiene"}, "aaif": {"term": "AAIF Open Agent Standards", "short": "Tool-portable `AGENTS.md` + `.agents/skills/*/SKILL.md` conventions.", "definition": "Linux Foundation Agentic AI Foundation conventions enabling ~85–90% of your harness to run unchanged across Antigravity, `dsh`, and future coding harnesses.", "example": "One `.agents/skills/core-math-audit/SKILL.md` loaded natively by both Antigravity and `dsh`.", "source": "Compound Core · Rule of Two"}, "comprehension-debt": {"term": "Comprehension Debt", "short": "Human mental model falling behind AI-generated code or analysis.", "definition": "Occurs when humans passively accept large AI outputs without building real understanding. Mitigated via progressive visual specs, `?`/`!` alignment gates, and telemetry.", "example": "Reviewing an interactive Feynman Alignment Map before approving an 800-line change.", "source": "Compound Core · Human Context Engineering"}}, "mapData": {"mapId": "harness-xray-compound-core", "kicker": "Repo Harness X-Ray · Live Scan", "title": "compound-core — Harness X-Ray", "rootLabel": "compound-core Harness", "mapFile": "docs/harness-xray.html", "lanes": [{"label": "TIER 3 · CONTEXT", "sub": "Always-on AGENTS.md", "color": "var(--chart-2)"}, {"label": "TIER 2 · SKILLS", "sub": "On-demand AAIF SKILL.md", "color": "var(--primary)"}, {"label": "TIER 1 · GATES", "sub": "0-token deterministic checks", "color": "var(--success)"}, {"label": "THIN ADAPTERS", "sub": "Antigravity + dsh (~10%)", "color": "var(--chart-3)"}], "questions": {}, "keystones": {"x_k1": {"id": "x_k1", "ep": 0, "title": "AGENTS.md Budget & Zero-Bloat Hygiene", "summary": "Found 1 `AGENTS.md` file(s) totaling 2450 bytes (Antigravity cap: 24,576 B/file).", "why": "Every byte in `AGENTS.md` loads on every turn. Keeping it lean preserves reasoning headroom across both Antigravity and `dsh`.", "breaks": "Bloated `AGENTS.md` files silently crowd out code context and dilute instruction adherence."}, "x_k2": {"id": "x_k2", "ep": 2, "title": "Worktree & Sync Hygiene Check", "summary": "`.agents/worktrees/` ignored: YES ✓ · Sync mode: `hub-source`.", "why": "Prevents linked `dsh` worktrees from ever polluting `git status` and guarantees deterministic skill versions across machines.", "breaks": "Forgetting `.agents/worktrees/` in `.gitignore` can accidentally stage duplicate repo checkouts."}}, "episodes": [{"id": "t3", "short": "Tier 3 · Context", "title": "Tier 3 Orientation: 1 AGENTS.md File(s)", "driver": "Shared AAIF Standard", "badge": "2450 bytes total", "color": "var(--chart-2)", "lane": 0, "nodeTitle": "AGENTS.md Map", "nodeSub": "1 file(s) · 2450 B", "teach": "Hierarchical [[tier-3|Tier 3]] orientation read identically by Antigravity and `dsh`. Click this node to inspect exact line counts and cap headroom.", "labTitle": "HIERARCHICAL AGENTS.MD BUDGET", "labSteps": [{"label": "AGENTS.md", "sub": "2450 B", "color": "var(--chart-2)"}, {"label": "AGY + dsh", "sub": "Auto-Loaded", "color": "var(--primary)"}], "keystoneId": "x_k1", "zoomId": "z_t3"}, {"id": "t2", "short": "Tier 2 · Skills", "title": "Tier 2 Skills: 7 Core + 0 Local", "driver": "Progressive Disclosure", "badge": "hub-source", "color": "var(--primary)", "lane": 1, "nodeTitle": "AAIF Skills", "nodeSub": "7 core · 0 local", "teach": "Portable [[tier-2|Tier 2]] playbooks under `.agents/skills/*/SKILL.md` (~100 tokens idle metadata). Click to inspect every installed skill.", "labTitle": "PROGRESSIVE SKILL DISCOVERY", "labSteps": [{"label": "core-*", "sub": "7 synced", "color": "var(--primary)"}, {"label": "local", "sub": "0 domain", "color": "var(--success)"}, {"label": "On Demand", "sub": "Zero Idle Bloat", "color": "var(--chart-2)"}], "zoomId": "z_t2"}, {"id": "t1", "short": "Tier 1 · Gates", "title": "Tier 1 Deterministic Gates: 7 just Recipes", "driver": "0 LLM Tokens · 100% Enforced", "badge": "Worktrees OK ✓", "color": "var(--success)", "lane": 2, "nodeTitle": "justfile Gates", "nodeSub": "7 recipes · Tier-1", "teach": "Mechanical [[tier-1|Tier 1]] enforcement (`just check`, `just verify-math`, secret guards) catching bugs and math errors outside the LLM.", "labTitle": "ZERO-TOKEN DETERMINISTIC GATE", "labSteps": [{"label": "just check", "sub": "7 recipes", "color": "var(--success)"}, {"label": "Default-FAIL", "sub": "Exit 0 Only", "color": "var(--primary)"}], "keystoneId": "x_k2", "zoomId": "z_t1"}, {"id": "ad", "short": "Thin Adapters", "title": "Thin Harness Adapters (~10–15% Surface)", "driver": "Antigravity + dsh", "badge": "1 hooks · dsh patch", "color": "var(--chart-3)", "lane": 3, "nodeTitle": "Thin Adapters", "nodeSub": "hooks.json · cordis", "teach": "Harness-specific glue stays strictly isolated in `.agents/hooks.json` (Antigravity) and `cordis.patch.yml` (`dsh`), preserving ~85–90% zero-adapter portability.", "labTitle": "PORTABLE CORE + THIN ADAPTERS", "labSteps": [{"label": "Antigravity", "sub": "hooks.json", "color": "var(--primary)"}, {"label": "dsh", "sub": "cordis.patch", "color": "var(--chart-3)"}], "zoomId": "z_ad"}], "returnLoops": [], "views": {"z_t3": {"id": "z_t3", "mapFile": "docs/harness-xray.html", "parent": null, "epIdx": 0, "label": "Tier 3 · AGENTS.md", "title": "Discovered AGENTS.md Files & Token Budgets", "subtitle": "Root and nested orientation files loaded automatically by Antigravity and dsh.", "cards": [{"id": "ag_0", "title": "AGENTS.md", "tag": "29 lines · 2450 B", "color": "var(--chart-2)", "kind": "leaf", "body": "Loaded hierarchically by Antigravity (24 KB cap) and `dsh` (64 KB cap). Well within context budget."}]}, "z_t2": {"id": "z_t2", "mapFile": "docs/harness-xray.html", "parent": null, "epIdx": 1, "label": "Tier 2 · Skills", "title": "Installed Portable AAIF Skills", "subtitle": "Universal `core-*` skills synced from `compound-core` alongside local repo skills.", "cards": [{"id": "sk_0", "title": "core-adversarial-review", "tag": "core skill", "color": "var(--primary)", "kind": "leaf", "body": "Fresh-context adversarial verification across all 3 tracks: Cross-Model Software Audit (max 3x bounce loop), Research Skeptic, and 3-Persona Prose Critique."}, {"id": "sk_1", "title": "core-compound-reflect", "tag": "core skill", "color": "var(--primary)", "kind": "leaf", "body": "Execute Stage 5 Compounding using dual telemetry (dsh Trajectory View + Whiteboard Telemetry Digest) and the Two-Bucket Filter to upgrade local repos or compound-core."}, {"id": "sk_2", "title": "core-empirical-spike", "tag": "core skill", "color": "var(--primary)", "kind": "leaf", "body": "Run live validation spikes, micro-benchmarks, CLI/API inspections, and primary-source fact-checking ledgers before writing specs, code, or analytical documents."}, {"id": "sk_3", "title": "core-harness-xray", "tag": "core skill", "color": "var(--primary)", "kind": "leaf", "body": "Generate and audit docs/harness-xray.html to inspect AGENTS.md token budgets, synced core skills, local skills, hooks, and Tier-1 gates visually."}, {"id": "sk_4", "title": "core-math-audit", "tag": "core skill", "color": "var(--primary)", "kind": "leaf", "body": "Deterministic Tier-1 math verification for spreadsheets (.xlsx, .csv) and analytical Markdown documents (.md) using verify_math.py."}, {"id": "sk_5", "title": "core-project-bootstrap", "tag": "core skill", "color": "var(--primary)", "kind": "leaf", "body": "Bootstrap a new repository in ~5 minutes with Git hygiene, pinned compound-core sync, lean AGENTS.md, universal justfile, and live Harness X-Ray."}, {"id": "sk_6", "title": "core-spec-visual", "tag": "core skill", "color": "var(--primary)", "kind": "leaf", "body": "Create right-sized specs and interactive Feynman Alignment Whiteboard maps with ? decisions, ! keystones, i glossary chips, and structured human feedback ingestion."}]}, "z_t1": {"id": "z_t1", "mapFile": "docs/harness-xray.html", "parent": null, "epIdx": 2, "label": "Tier 1 · Deterministic Gates", "title": "Deterministic Checks, Sync Lock & Git Hygiene", "subtitle": "Zero-token guardrails enforced mechanically before every handoff and merge.", "cards": [{"id": "t1_just", "title": "justfile (7 recipes)", "tag": "[[tier-1|Tier 1]] Runner", "color": "var(--success)", "kind": "leaf", "body": "Discovered recipes: `just default`, `just check`, `just test`, `just validate-json`, `just smoke-dsh-patch`, `just xray`, `just bootstrap`"}, {"id": "t1_gitignore", "title": "Git Worktree Hygiene", "tag": "PASS ✓", "color": "var(--success)", "kind": "leaf", "body": "`.agents/worktrees/` is ignored in `.gitignore` — safe for parallel `dsh` worktrees."}, {"id": "t1_lock", "title": "Core Lock & Sync Mode", "tag": "hub-source · local-hub", "color": "var(--primary)", "kind": "leaf", "body": "Current mode: `hub-source`."}]}, "z_ad": {"id": "z_ad", "mapFile": "docs/harness-xray.html", "parent": null, "epIdx": 3, "label": "Thin Adapters", "title": "Harness-Specific Configuration Surface", "subtitle": "Minimal Antigravity and dsh adapters kept separate from portable skills.", "cards": [{"id": "ad_agy", "title": "Antigravity Adapter (`hooks.json`)", "tag": "1 hook(s)", "color": "var(--primary)", "kind": "leaf", "body": "Active named hooks: `compound-secret-guard`"}, {"id": "ad_dsh", "title": "DeepSeek Harness Adapter (`cordis.patch.yml`)", "tag": "Empirically Validated", "color": "var(--chart-3)", "kind": "leaf", "body": "Patch overlay present at `adapters/dsh/cordis.patch.yml` (compatible with `dsh --patch`)."}]}}}};
+    const INJECTED_PAYLOAD = {"glossary": {"tier-1": {"term": "Tier 1 · Deterministic Enforcement", "short": "Compilers, linters, tests, math scripts — 0 LLM tokens, 100% enforced.", "definition": "Strongest rung on the Compounding Ladder (not a security tier). Rules enforced mechanically outside the LLM by compilers, test suites, shell guards, or math verifiers.", "example": "`cargo clippy -- -D warnings`, `just check`, or `verify_math.py`.", "source": "Compound Core · Compounding Ladder"}, "tier-2": {"term": "Tier 2 · Portable Agent Skills", "short": "On-demand `SKILL.md` playbooks (~100 tok metadata when idle).", "definition": "AAIF open-standard procedural packages under `.agents/skills/<name>/SKILL.md` discovered natively with progressive disclosure by both Antigravity and `dsh`.", "example": "`.agents/skills/core-adversarial-review/SKILL.md` synced via `just sync-core`.", "source": "Compound Core · Dual-Harness Architecture"}, "tier-3": {"term": "Tier 3 · Scoped Repo Context", "short": "Lean root + nested `AGENTS.md` orientation maps (~80–150 lines).", "definition": "Always-on repository navigation files providing exact commands, directory layout, and hard invariants without bloating the context window.", "example": "Root `AGENTS.md` (under 24 KB Antigravity cap) + optional nested `crates/parser/AGENTS.md`.", "source": "Compound Core · Context Engineering"}, "default-fail": {"term": "Default-FAIL Contract", "short": "Every acceptance criterion starts UNVERIFIED until concrete proof passes.", "definition": "Prevents premature agent completion by requiring empirical proof — passing `just check` output, live spike logs, primary citations, or verified screenshots.", "example": "No PR merges until `just check` exits 0 and fresh-context verification passes.", "source": "Compound Core · Verification Oracles"}, "frozen-seam": {"term": "Frozen Interface Seam", "short": "Locked schema or trait contract required before spawning parallel worktrees.", "definition": "Single-threaded execution is the default. Parallel `dsh` worktrees unlock ONLY when `spec.md` locks an explicit interface boundary between independent modules.", "example": "Frozen JSON schema or Rust trait shared between `crates/core/` and `web/`.", "source": "Compound Core · Q2 Parallelism Rule"}, "two-bucket": {"term": "Two-Bucket Compounding Filter", "short": "Domain lessons stay LOCAL; universal process upgrades promote to CORE.", "definition": "Prevents cross-project pollution while letting independent Software, Investigation, and Analytical repos continuously strengthen `compound-core`.", "example": "App regression tests stay local; a better `verify_math.py` check promotes to `compound-core`.", "source": "Compound Core · Stage 5 Compounding"}, "seatbelt": {"term": "macOS Seatbelt Sandbox (dsh)", "short": "OS-level fail-closed workspace confinement during autonomous builds.", "definition": "`dsh` isolates shell commands inside `@deepseek-ai/dsh-sandbox-local` (`workspace-write` mode), allowing fast autonomous iteration without risking host files.", "example": "`dsh --profile headless --permission-mode workspace-write ...`", "source": "Compound Core · dsh Adapter"}, "worktree": {"term": "Isolated Git Worktree", "short": "Separate linked checkout under `.agents/worktrees/` for parallel agents.", "definition": "Allows two agents to build independent modules concurrently on separate branches without colliding on the same working tree. Always listed in `.gitignore`.", "example": "`.agents/worktrees/feat-parser` and `.agents/worktrees/feat-ui`.", "source": "Compound Core · Day-0 Hygiene"}, "aaif": {"term": "AAIF Open Agent Standards", "short": "Tool-portable `AGENTS.md` + `.agents/skills/*/SKILL.md` conventions.", "definition": "Linux Foundation Agentic AI Foundation conventions enabling ~85–90% of your harness to run unchanged across Antigravity, `dsh`, and future coding harnesses.", "example": "One `.agents/skills/core-math-audit/SKILL.md` loaded natively by both Antigravity and `dsh`.", "source": "Compound Core · Rule of Two"}, "comprehension-debt": {"term": "Comprehension Debt", "short": "Human mental model falling behind AI-generated code or analysis.", "definition": "Occurs when humans passively accept large AI outputs without building real understanding. Mitigated via progressive visual specs, `?`/`!` alignment gates, and telemetry.", "example": "Reviewing an interactive Feynman Alignment Map before approving an 800-line change.", "source": "Compound Core · Human Context Engineering"}}, "mapData": {"mapId": "harness-xray-compound-core", "kicker": "Repo Harness X-Ray · Live Scan", "title": "compound-core — Harness X-Ray", "rootLabel": "compound-core Harness", "mapFile": "docs/harness-xray.html", "lanes": [{"label": "TIER 3 · CONTEXT", "sub": "Always-on AGENTS.md", "color": "var(--chart-2)"}, {"label": "TIER 2 · SKILLS", "sub": "On-demand AAIF SKILL.md", "color": "var(--primary)"}, {"label": "TIER 1 · GATES", "sub": "0-token deterministic checks", "color": "var(--success)"}, {"label": "THIN ADAPTERS", "sub": "Antigravity + dsh (~10%)", "color": "var(--chart-3)"}], "questions": {}, "keystones": {"k1": {"id": "k1", "ep": 0, "title": "AGENTS.md Budget & Zero-Bloat Hygiene", "summary": "Found 1 `AGENTS.md` file(s) totaling 2450 bytes (Antigravity cap: 24,576 B/file).", "why": "Every byte in `AGENTS.md` loads on every turn. Keeping it lean preserves reasoning headroom across both Antigravity and `dsh`.", "breaks": "Bloated `AGENTS.md` files silently crowd out code context and dilute instruction adherence."}, "k2": {"id": "k2", "ep": 2, "title": "Worktree & Sync Hygiene Check", "summary": "`.agents/worktrees/` ignored: YES ✓ · Sync mode: `hub-source`.", "why": "Prevents linked `dsh` worktrees from ever polluting `git status` and guarantees deterministic skill versions across machines.", "breaks": "Forgetting `.agents/worktrees/` in `.gitignore` can accidentally stage duplicate repo checkouts."}}, "episodes": [{"id": "t3", "short": "Tier 3 · Context", "title": "Tier 3 Orientation: 1 AGENTS.md File(s)", "driver": "Shared AAIF Standard", "badge": "2450 bytes total", "color": "var(--chart-2)", "lane": 0, "nodeTitle": "AGENTS.md Map", "nodeSub": "1 file(s) · 2450 B", "teach": "Hierarchical [[tier-3|Tier 3]] orientation read identically by Antigravity and `dsh`. Click this node to inspect exact line counts and cap headroom.", "labTitle": "HIERARCHICAL AGENTS.MD BUDGET", "labSteps": [{"label": "AGENTS.md", "sub": "2450 B", "color": "var(--chart-2)"}, {"label": "AGY + dsh", "sub": "Auto-Loaded", "color": "var(--primary)"}], "keystoneId": "k1", "zoomId": "z_t3"}, {"id": "t2", "short": "Tier 2 · Skills", "title": "Tier 2 Skills: 7 Core + 0 Local", "driver": "Progressive Disclosure", "badge": "hub-source", "color": "var(--primary)", "lane": 1, "nodeTitle": "AAIF Skills", "nodeSub": "7 core · 0 local", "teach": "Portable [[tier-2|Tier 2]] playbooks under `.agents/skills/*/SKILL.md` (~100 tokens idle metadata). Click to inspect every installed skill.", "labTitle": "PROGRESSIVE SKILL DISCOVERY", "labSteps": [{"label": "core-*", "sub": "7 synced", "color": "var(--primary)"}, {"label": "local", "sub": "0 domain", "color": "var(--success)"}, {"label": "On Demand", "sub": "Zero Idle Bloat", "color": "var(--chart-2)"}], "zoomId": "z_t2"}, {"id": "t1", "short": "Tier 1 · Gates", "title": "Tier 1 Deterministic Gates: 7 just Recipes", "driver": "0 LLM Tokens · 100% Enforced", "badge": "Worktrees OK ✓", "color": "var(--success)", "lane": 2, "nodeTitle": "justfile Gates", "nodeSub": "7 recipes · Tier-1", "teach": "Mechanical [[tier-1|Tier 1]] enforcement (`just check`, `just verify-math`, secret guards) catching bugs and math errors outside the LLM.", "labTitle": "ZERO-TOKEN DETERMINISTIC GATE", "labSteps": [{"label": "just check", "sub": "7 recipes", "color": "var(--success)"}, {"label": "Default-FAIL", "sub": "Exit 0 Only", "color": "var(--primary)"}], "keystoneId": "k2", "zoomId": "z_t1"}, {"id": "ad", "short": "Thin Adapters", "title": "Thin Harness Adapters (~10–15% Surface)", "driver": "Antigravity + dsh", "badge": "1 hooks · dsh patch", "color": "var(--chart-3)", "lane": 3, "nodeTitle": "Thin Adapters", "nodeSub": "hooks.json · cordis", "teach": "Harness-specific glue stays strictly isolated in `.agents/hooks.json` (Antigravity) and `cordis.patch.yml` (`dsh`), preserving ~85–90% zero-adapter portability.", "labTitle": "PORTABLE CORE + THIN ADAPTERS", "labSteps": [{"label": "Antigravity", "sub": "hooks.json", "color": "var(--primary)"}, {"label": "dsh", "sub": "cordis.patch", "color": "var(--chart-3)"}], "zoomId": "z_ad"}], "returnLoops": [], "views": {"z_t3": {"id": "z_t3", "mapFile": "docs/harness-xray.html", "parent": null, "epIdx": 0, "label": "Tier 3 · AGENTS.md", "title": "Discovered AGENTS.md Files & Token Budgets", "subtitle": "Root and nested orientation files loaded automatically by Antigravity and dsh.", "cards": [{"id": "ag_0", "title": "AGENTS.md", "tag": "29 lines · 2450 B", "color": "var(--chart-2)", "kind": "leaf", "body": "Loaded hierarchically by Antigravity (24 KB cap) and `dsh` (64 KB cap). Well within context budget."}]}, "z_t2": {"id": "z_t2", "mapFile": "docs/harness-xray.html", "parent": null, "epIdx": 1, "label": "Tier 2 · Skills", "title": "Installed Portable AAIF Skills", "subtitle": "Universal `core-*` skills synced from `compound-core` alongside local repo skills.", "cards": [{"id": "sk_0", "title": "core-adversarial-review", "tag": "core skill", "color": "var(--primary)", "kind": "leaf", "body": "Fresh-context adversarial verification across all 3 tracks: Cross-Model Software Audit (max 3x bounce loop), Research Skeptic, and 3-Persona Prose Critique."}, {"id": "sk_1", "title": "core-compound-reflect", "tag": "core skill", "color": "var(--primary)", "kind": "leaf", "body": "Execute Stage 5 Compounding using dual telemetry (dsh Trajectory View + Whiteboard Telemetry Digest) and the Two-Bucket Filter to upgrade local repos or compound-core."}, {"id": "sk_2", "title": "core-empirical-spike", "tag": "core skill", "color": "var(--primary)", "kind": "leaf", "body": "Run live validation spikes, micro-benchmarks, CLI/API inspections, and primary-source fact-checking ledgers before writing specs, code, or analytical documents."}, {"id": "sk_3", "title": "core-harness-xray", "tag": "core skill", "color": "var(--primary)", "kind": "leaf", "body": "Generate and audit docs/harness-xray.html to inspect AGENTS.md token budgets, synced core skills, local skills, hooks, and Tier-1 gates visually."}, {"id": "sk_4", "title": "core-math-audit", "tag": "core skill", "color": "var(--primary)", "kind": "leaf", "body": "Deterministic Tier-1 math verification for spreadsheets (.xlsx, .csv) and analytical Markdown documents (.md) using verify_math.py."}, {"id": "sk_5", "title": "core-project-bootstrap", "tag": "core skill", "color": "var(--primary)", "kind": "leaf", "body": "Bootstrap a new repository in ~5 minutes with Git hygiene, pinned compound-core sync, lean AGENTS.md, universal justfile, and live Harness X-Ray."}, {"id": "sk_6", "title": "core-spec-visual", "tag": "core skill", "color": "var(--primary)", "kind": "leaf", "body": "Create right-sized specs and interactive Feynman Alignment Whiteboard maps with ? decisions, ! keystones, i glossary chips, and structured human feedback ingestion."}]}, "z_t1": {"id": "z_t1", "mapFile": "docs/harness-xray.html", "parent": null, "epIdx": 2, "label": "Tier 1 · Deterministic Gates", "title": "Deterministic Checks, Sync Lock & Git Hygiene", "subtitle": "Zero-token guardrails enforced mechanically before every handoff and merge.", "cards": [{"id": "t1_just", "title": "justfile (7 recipes)", "tag": "[[tier-1|Tier 1]] Runner", "color": "var(--success)", "kind": "leaf", "body": "Discovered recipes: `just default`, `just check`, `just test`, `just validate-json`, `just smoke-dsh-patch`, `just xray`, `just bootstrap`"}, {"id": "t1_gitignore", "title": "Git Worktree Hygiene", "tag": "PASS ✓", "color": "var(--success)", "kind": "leaf", "body": "`.agents/worktrees/` is ignored in `.gitignore` — safe for parallel `dsh` worktrees."}, {"id": "t1_lock", "title": "Core Lock & Sync Mode", "tag": "hub-source · local-hub", "color": "var(--primary)", "kind": "leaf", "body": "Current mode: `hub-source`."}]}, "z_ad": {"id": "z_ad", "mapFile": "docs/harness-xray.html", "parent": null, "epIdx": 3, "label": "Thin Adapters", "title": "Harness-Specific Configuration Surface", "subtitle": "Minimal Antigravity and dsh adapters kept separate from portable skills.", "cards": [{"id": "ad_agy", "title": "Antigravity Adapter (`hooks.json`)", "tag": "1 hook(s)", "color": "var(--primary)", "kind": "leaf", "body": "Active named hooks: `compound-secret-guard`"}, {"id": "ad_dsh", "title": "DeepSeek Harness Adapter (`cordis.patch.yml`)", "tag": "Empirically Validated", "color": "var(--chart-3)", "kind": "leaf", "body": "Patch overlay present at `adapters/dsh/cordis.patch.yml` (compatible with `dsh --patch`)."}]}}}};
 
     // =========================================================================
     // STANDALONE SAFARI / CHROME AUTO-THEME (UNTOUCHED INSIDE ANTIGRAVITY)
@@ -446,6 +449,13 @@
 
     function escapeHtml(s) {
       return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function formatBadgeId(id, explicitLabel) {
+      if (explicitLabel) return String(explicitLabel);
+      const raw = String(id || '').trim();
+      const parts = raw.split('_');
+      return (parts.length > 1 ? parts[parts.length - 1] : raw).toUpperCase();
     }
 
     function renderRichText(raw) {
@@ -688,7 +698,14 @@
             <button id="jump-next-q" class="px-2.5 py-1 rounded-lg border text-xs font-mono font-semibold clickable shrink-0" style="border-color:${dQ === tQ ? 'var(--success)' : 'var(--warning)'}; color:${dQ === tQ ? 'var(--success)' : 'var(--warning)'};">${dQ === tQ ? 'Done ✓' : 'Next ? →'}</button>
           </div>`);
       }
-      bar.innerHTML = `<div class="grid grid-cols-1 ${blocks.length > 1 ? 'md:grid-cols-2' : ''} gap-3 items-center">${blocks.join('')}</div>`;
+      bar.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex-1 grid grid-cols-1 ${blocks.length > 1 ? 'md:grid-cols-2' : ''} gap-3 items-center min-w-[260px]">${blocks.join('')}</div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button class="like-chip px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-mono clickable" data-like-target="${barTarget}" data-liked="${isLiked}" title="Like">${isLiked ? '👍 Liked' : '👍'}</button>
+            <button class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-mono clickable" data-quick-pin="${barTarget}" title="Comment on progress bar">💬</button>
+          </div>
+        </div>`;
 
       const jk = document.getElementById('jump-next-k');
       if (jk) jk.addEventListener('click', (e) => {
@@ -715,8 +732,10 @@
       document.getElementById('tool-sketch').dataset.active = String(runtime.toolMode === 'sketch');
       document.getElementById('sketch-bar').classList.toggle('hidden', runtime.toolMode !== 'sketch');
       const sketchSvg = document.getElementById('sketch-svg');
-      sketchSvg.style.pointerEvents = runtime.toolMode === 'sketch' ? 'auto' : 'none';
-      sketchSvg.style.cursor = runtime.toolMode === 'sketch' ? 'crosshair' : 'default';
+      const modalOpen = !document.getElementById('modal-overlay').classList.contains('hidden');
+      const sketchActive = runtime.toolMode === 'sketch' && !modalOpen;
+      sketchSvg.style.pointerEvents = sketchActive ? 'auto' : 'none';
+      sketchSvg.style.cursor = sketchActive ? 'crosshair' : 'default';
       renderAlignmentBar();
     }
 
@@ -854,8 +873,9 @@
         let badgeRight = pos.x + pos.w - 4;
         if (ep.questionId && MAP_DATA.questions[ep.questionId]) {
           const qid = ep.questionId;
+          const qBadge = formatBadgeId(qid, MAP_DATA.questions[qid].label);
           const resolved = Boolean(persisted.decisions[qid]);
-          const qLabel = resolved ? `✓ ${qid.toUpperCase()}` : `? ${qid.toUpperCase()}`;
+          const qLabel = resolved ? `✓ ${qBadge}` : `? ${qBadge}`;
           const bw = Math.max(46, qLabel.length * 7.2 + 12);
           badgeRight -= bw;
           badges += `<g class="svg-badge ${resolved ? '' : 'pulsing'}" data-btype="question" data-bid="${qid}">
@@ -866,8 +886,9 @@
         }
         if (ep.keystoneId && MAP_DATA.keystones[ep.keystoneId]) {
           const kid = ep.keystoneId;
+          const kBadge = formatBadgeId(kid, MAP_DATA.keystones[kid].label);
           const reviewed = Boolean(persisted.reviewedKeystones[kid]);
-          const kLabel = reviewed ? `✓ ${kid.toUpperCase()}` : `! ${kid.toUpperCase()}`;
+          const kLabel = reviewed ? `✓ ${kBadge}` : `! ${kBadge}`;
           const bw = Math.max(46, kLabel.length * 7.2 + 12);
           badgeRight -= bw;
           badges += `<g class="svg-badge ${reviewed ? '' : 'pulsing'}" data-btype="keystone" data-bid="${kid}">
@@ -940,11 +961,13 @@
               let markerHtml = '';
               if (c.questionId && MAP_DATA.questions[c.questionId]) {
                 const resolved = Boolean(persisted.decisions[c.questionId]);
-                markerHtml += `<button data-inline-btype="question" data-inline-bid="${c.questionId}" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold clickable" style="background:${resolved ? 'var(--success)' : 'var(--warning)'}; color:#0d1117;">${resolved ? '✓' : '?'} ${c.questionId.toUpperCase()}</button>`;
+                const qBadge = formatBadgeId(c.questionId, MAP_DATA.questions[c.questionId].label);
+                markerHtml += `<button data-inline-btype="question" data-inline-bid="${c.questionId}" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold clickable" style="background:${resolved ? 'var(--success)' : 'var(--warning)'}; color:#0d1117;">${resolved ? '✓' : '?'} ${escapeHtml(qBadge)}</button>`;
               }
               if (c.keystoneId && MAP_DATA.keystones[c.keystoneId]) {
                 const rev = Boolean(persisted.reviewedKeystones[c.keystoneId]);
-                markerHtml += `<button data-inline-btype="keystone" data-inline-bid="${c.keystoneId}" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold clickable" style="background:${rev ? 'var(--success)' : 'var(--error)'}; color:${rev ? '#0d1117' : '#ffffff'};">${rev ? '✓' : '!'} ${c.keystoneId.toUpperCase()}</button>`;
+                const kBadge = formatBadgeId(c.keystoneId, MAP_DATA.keystones[c.keystoneId].label);
+                markerHtml += `<button data-inline-btype="keystone" data-inline-bid="${c.keystoneId}" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold clickable" style="background:${rev ? 'var(--success)' : 'var(--error)'}; color:${rev ? '#0d1117' : '#ffffff'};">${rev ? '✓' : '!'} ${escapeHtml(kBadge)}</button>`;
               }
               return `
                 <div class="annotatable-card relative rounded-xl p-3.5 flex flex-col justify-between gap-2.5 transition ${cls}"
@@ -1013,22 +1036,24 @@
       }
       if (ep.questionId && MAP_DATA.questions[ep.questionId]) {
         const res = Boolean(persisted.decisions[ep.questionId]);
+        const qBadge = formatBadgeId(ep.questionId, MAP_DATA.questions[ep.questionId].label);
         const b = document.createElement('button');
         b.className = 'px-2.5 py-1 rounded-lg border text-xs font-mono font-semibold clickable';
         b.style.borderColor = res ? 'var(--success)' : 'var(--warning)';
         b.style.color = res ? 'var(--success)' : 'var(--warning)';
-        b.textContent = res ? `✓ ${ep.questionId.toUpperCase()} Decided` : `? Decide ${ep.questionId.toUpperCase()}`;
-        b.addEventListener('click', (e) => openPopover('question', ep.questionId, e.currentTarget, false));
+        b.textContent = res ? `✓ ${qBadge} Decided` : `? Decide ${qBadge}`;
+        b.addEventListener('click', (e) => { e.stopPropagation(); openPopover('question', ep.questionId, e.currentTarget, false); });
         acts.appendChild(b);
       }
       if (ep.keystoneId && MAP_DATA.keystones[ep.keystoneId]) {
         const rev = Boolean(persisted.reviewedKeystones[ep.keystoneId]);
+        const kBadge = formatBadgeId(ep.keystoneId, MAP_DATA.keystones[ep.keystoneId].label);
         const b = document.createElement('button');
         b.className = 'px-2.5 py-1 rounded-lg border text-xs font-mono font-semibold clickable';
         b.style.borderColor = rev ? 'var(--success)' : 'var(--error)';
         b.style.color = rev ? 'var(--success)' : 'var(--error)';
-        b.textContent = rev ? `✓ ${ep.keystoneId.toUpperCase()} Reviewed` : `! Inspect ${ep.keystoneId.toUpperCase()}`;
-        b.addEventListener('click', (e) => openPopover('keystone', ep.keystoneId, e.currentTarget, false));
+        b.textContent = rev ? `✓ ${kBadge} Reviewed` : `! Inspect ${kBadge}`;
+        b.addEventListener('click', (e) => { e.stopPropagation(); openPopover('keystone', ep.keystoneId, e.currentTarget, false); });
         acts.appendChild(b);
       }
 
@@ -1095,9 +1120,10 @@
             </div>
           </div>`;
         positionPopover(pop, top.anchorEl);
-        document.getElementById('pop-close').addEventListener('click', closePopover);
-        if (hasBack) document.getElementById('pop-back').addEventListener('click', () => { runtime.popoverStack.pop(); renderActivePopover(); });
-        document.getElementById('pop-gloss-comment').addEventListener('click', () => {
+        document.getElementById('pop-close').addEventListener('click', (e) => { e.stopPropagation(); closePopover(); });
+        if (hasBack) document.getElementById('pop-back').addEventListener('click', (e) => { e.stopPropagation(); runtime.popoverStack.pop(); renderActivePopover(); });
+        document.getElementById('pop-gloss-comment').addEventListener('click', (e) => {
+          e.stopPropagation();
           closePopover();
           openPinEditor({ target: gTarget, xPct: 50, yPct: 35 });
         });
@@ -1107,6 +1133,8 @@
       if (top.type === 'question') {
         const q = MAP_DATA.questions[top.id];
         if (!q) return;
+        const qBadge = formatBadgeId(q.id, q.label);
+        const qTarget = `Question ${qBadge}: ${q.shortTitle}`;
         const existing = persisted.decisions[q.id];
         const tabs = [
           { key: 'context', label: 'Context', html: `<p class="text-sm leading-relaxed text-[var(--foreground)]">${renderRichText(q.context)}</p>` },
@@ -1118,11 +1146,17 @@
         let activeTab = 'context';
 
         const drawQ = () => {
+          const liked = Boolean(persisted.likes[qTarget]);
+          pop.dataset.annotatable = qTarget;
           pop.innerHTML = `
             <div class="anim-pop space-y-2.5">
               <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2">${backBtnHtml}<span class="text-xs font-mono font-bold text-[var(--warning)]">? ${escapeHtml(q.id.toUpperCase())} · ${escapeHtml(q.shortTitle)}</span></div>
-                <button id="pop-close" class="text-xs font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)] clickable">✕</button>
+                <div class="flex items-center gap-2">${backBtnHtml}<span class="text-xs font-mono font-bold text-[var(--warning)]">? ${escapeHtml(qBadge)} · ${escapeHtml(q.shortTitle)}</span></div>
+                <div class="flex items-center gap-1">
+                  <button class="like-chip px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable" data-like-target="${escapeHtml(qTarget)}" data-liked="${liked}" title="Like">👍</button>
+                  <button id="pop-q-comment" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable" title="Comment">💬</button>
+                  <button id="pop-close" class="px-1.5 py-0.5 text-xs font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)] clickable">✕</button>
+                </div>
               </div>
               <p class="text-sm font-bold leading-snug">${renderRichText(q.question)}</p>
               <div class="flex items-center gap-1">
@@ -1138,15 +1172,20 @@
               </div>
             </div>`;
           positionPopover(pop, top.anchorEl);
-          document.getElementById('pop-close').addEventListener('click', closePopover);
-          if (hasBack) document.getElementById('pop-back').addEventListener('click', () => { runtime.popoverStack.pop(); renderActivePopover(); });
-          pop.querySelectorAll('[data-qtab]').forEach(btn => btn.addEventListener('click', () => { activeTab = btn.dataset.qtab; drawQ(); }));
-          document.getElementById('q-accept').addEventListener('click', () => {
+          document.getElementById('pop-close').addEventListener('click', (e) => { e.stopPropagation(); closePopover(); });
+          document.getElementById('pop-q-comment').addEventListener('click', (e) => {
+            e.stopPropagation(); closePopover(); openPinEditor({ target: qTarget, xPct: 50, yPct: 35 });
+          });
+          if (hasBack) document.getElementById('pop-back').addEventListener('click', (e) => { e.stopPropagation(); runtime.popoverStack.pop(); renderActivePopover(); });
+          pop.querySelectorAll('[data-qtab]').forEach(btn => btn.addEventListener('click', (e) => { e.stopPropagation(); activeTab = btn.dataset.qtab; drawQ(); }));
+          document.getElementById('q-accept').addEventListener('click', (e) => {
+            e.stopPropagation();
             persisted.decisions[q.id] = { mode: 'accepted', text: q.recommendation };
             trackEvent('question_decided', q.id, { mode: 'accepted' });
             closePopover(); renderAll(false);
           });
-          document.getElementById('q-save-custom').addEventListener('click', () => {
+          document.getElementById('q-save-custom').addEventListener('click', (e) => {
+            e.stopPropagation();
             const val = document.getElementById('q-custom').value.trim();
             if (!val) return;
             persisted.decisions[q.id] = { mode: 'custom', text: val };
@@ -1161,6 +1200,8 @@
       if (top.type === 'keystone') {
         const k = MAP_DATA.keystones[top.id];
         if (!k) return;
+        const kBadge = formatBadgeId(k.id, k.label);
+        const kTarget = `Keystone ${kBadge}: ${k.title}`;
         const note = persisted.reviewedKeystones[k.id]?.note || '';
         const tabs = [
           { key: 'summary', label: 'Concept', html: `<p class="text-sm leading-relaxed">${renderRichText(k.summary)}</p>` },
@@ -1171,11 +1212,17 @@
         let activeTab = 'summary';
 
         const drawK = () => {
+          const liked = Boolean(persisted.likes[kTarget]);
+          pop.dataset.annotatable = kTarget;
           pop.innerHTML = `
             <div class="anim-pop space-y-2.5">
               <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2">${backBtnHtml}<span class="text-xs font-mono font-bold text-[var(--error)]">! ${escapeHtml(k.id.toUpperCase())} · KEYSTONE</span></div>
-                <button id="pop-close" class="text-xs font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)] clickable">✕</button>
+                <div class="flex items-center gap-2">${backBtnHtml}<span class="text-xs font-mono font-bold text-[var(--error)]">! ${escapeHtml(kBadge)} · KEYSTONE</span></div>
+                <div class="flex items-center gap-1">
+                  <button class="like-chip px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable" data-like-target="${escapeHtml(kTarget)}" data-liked="${liked}" title="Like">👍</button>
+                  <button id="pop-k-comment" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable" title="Comment">💬</button>
+                  <button id="pop-close" class="px-1.5 py-0.5 text-xs font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)] clickable">✕</button>
+                </div>
               </div>
               <h4 class="text-sm font-bold leading-snug">${escapeHtml(k.title)}</h4>
               <div class="flex items-center gap-1">
@@ -1188,10 +1235,14 @@
               </div>
             </div>`;
           positionPopover(pop, top.anchorEl);
-          document.getElementById('pop-close').addEventListener('click', closePopover);
-          if (hasBack) document.getElementById('pop-back').addEventListener('click', () => { runtime.popoverStack.pop(); renderActivePopover(); });
-          pop.querySelectorAll('[data-ktab]').forEach(btn => btn.addEventListener('click', () => { activeTab = btn.dataset.ktab; drawK(); }));
-          document.getElementById('k-ack').addEventListener('click', () => {
+          document.getElementById('pop-close').addEventListener('click', (e) => { e.stopPropagation(); closePopover(); });
+          document.getElementById('pop-k-comment').addEventListener('click', (e) => {
+            e.stopPropagation(); closePopover(); openPinEditor({ target: kTarget, xPct: 50, yPct: 35 });
+          });
+          if (hasBack) document.getElementById('pop-back').addEventListener('click', (e) => { e.stopPropagation(); runtime.popoverStack.pop(); renderActivePopover(); });
+          pop.querySelectorAll('[data-ktab]').forEach(btn => btn.addEventListener('click', (e) => { e.stopPropagation(); activeTab = btn.dataset.ktab; drawK(); }));
+          document.getElementById('k-ack').addEventListener('click', (e) => {
+            e.stopPropagation();
             persisted.reviewedKeystones[k.id] = { reviewed: true, note: document.getElementById('k-note').value.trim() };
             trackEvent('keystone_reviewed', k.id);
             closePopover(); renderAll(false);
@@ -1271,6 +1322,7 @@
       const selectedStamps = new Set(existingOrNew.stamps || []);
       const box = document.getElementById('modal-box');
       document.getElementById('modal-overlay').classList.remove('hidden');
+      updateHud();
 
       const draw = () => {
         box.innerHTML = `
@@ -1330,6 +1382,7 @@
       const selectedStamps = new Set(shape.stamps || []);
       const box = document.getElementById('modal-box');
       document.getElementById('modal-overlay').classList.remove('hidden');
+      updateHud();
 
       const draw = () => {
         box.innerHTML = `
@@ -1344,11 +1397,14 @@
             ${QUICK_STAMPS.map(st => `<button data-st="${st.label}" data-active="${selectedStamps.has(st.label)}" class="stamp-btn px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs font-mono clickable">${st.label}</button>`).join('')}
           </div>
           <textarea id="shape-note" rows="3" placeholder="What are you highlighting with this shape?" class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-sm text-[var(--foreground)]">${escapeHtml(shape.note || '')}</textarea>
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <button id="shape-del" class="px-3 py-1.5 rounded-lg border border-[var(--error)] text-[var(--error)] text-xs font-mono clickable">Delete Shape</button>
-            <button id="shape-save" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-mono font-bold clickable">Save Annotation</button>
+            <div class="flex items-center gap-1.5">
+              <button id="shape-save-next" class="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-mono clickable">Save &amp; Draw Another</button>
+              <button id="shape-save" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-mono font-bold clickable">Save &amp; Done</button>
+            </div>
           </div>`;
-        document.getElementById('m-close').onclick = closeModal;
+        document.getElementById('m-close').onclick = () => { runtime.toolMode = 'explore'; closeModal(); renderAll(false); };
         box.querySelectorAll('[data-st]').forEach(btn => {
           btn.onclick = () => {
             if (selectedStamps.has(btn.dataset.st)) selectedStamps.delete(btn.dataset.st);
@@ -1359,14 +1415,17 @@
         document.getElementById('shape-del').onclick = () => {
           persisted.sketchesByView[viewKey] = (persisted.sketchesByView[viewKey] || []).filter(x => x.id !== shape.id);
           trackEvent('shape_deleted', `S${shape.id}`);
-          closeModal(); renderAll(false);
+          runtime.toolMode = 'explore'; closeModal(); renderAll(false);
         };
-        document.getElementById('shape-save').onclick = () => {
+        const commitShape = (keepDrawing) => {
           shape.note = document.getElementById('shape-note').value.trim();
           shape.stamps = Array.from(selectedStamps);
           trackEvent('shape_annotated', `S${shape.id}`);
+          runtime.toolMode = keepDrawing ? 'sketch' : 'explore';
           saveState(); closeModal(); renderAll(false);
         };
+        document.getElementById('shape-save').onclick = () => commitShape(false);
+        document.getElementById('shape-save-next').onclick = () => commitShape(true);
       };
       draw();
     }
@@ -1395,8 +1454,9 @@
         svg.innerHTML = existing + shapeToSvgMarkup(preview);
       });
 
-      svg.addEventListener('pointerup', () => {
+        svg.addEventListener('pointerup', (e) => {
         if (!drawing) return;
+        try { svg.releasePointerCapture(e.pointerId); } catch {}
         const d = drawing; drawing = null;
         if (Math.hypot(d.x1 - d.x0, d.y1 - d.y0) < 10 && d.pts.length < 4) { renderPinsAndSketches(); return; }
         const shape = buildTempShape(d);
@@ -1547,6 +1607,7 @@
       if (kind !== 'feedback') return;
       const box = document.getElementById('modal-box');
       document.getElementById('modal-overlay').classList.remove('hidden');
+      updateHud();
       const stats = computeTelemetrySummary();
 
       box.innerHTML = `
@@ -1606,7 +1667,10 @@
       };
     }
 
-    function closeModal() { document.getElementById('modal-overlay').classList.add('hidden'); }
+    function closeModal() {
+      document.getElementById('modal-overlay').classList.add('hidden');
+      updateHud();
+    }
 
     // =========================================================================
     // NAVIGATION + GLOBAL INTERACTION WIRING
@@ -1675,6 +1739,7 @@
 
     document.addEventListener('click', (e) => {
       document.getElementById('ctx-menu').classList.add('hidden');
+      if (!document.body.contains(e.target)) return;
       const likeBtn = e.target.closest('[data-like-target]');
       if (likeBtn) { e.stopPropagation(); toggleLike(likeBtn.dataset.likeTarget); return; }
       const pinBtn = e.target.closest('[data-quick-pin]');
@@ -1694,14 +1759,15 @@
       if (!e.target.closest('#popover,.svg-badge,[data-inline-btype]')) closePopover();
     });
 
-    // Right-Click Anywhere on Stage
-    document.getElementById('stage').addEventListener('contextmenu', (e) => {
+    // Right-Click Anywhere on the Document (Header, Stage, Popovers, Cards, Footer)
+    document.addEventListener('contextmenu', (e) => {
+      if (e.target.closest('input,textarea')) return;
       e.preventDefault();
       const targetEl = e.target.closest('[data-annotatable]');
       const target = targetEl ? targetEl.dataset.annotatable : currentViewKey();
       const r = document.getElementById('stage').getBoundingClientRect();
-      const xPct = Number((((e.clientX - r.left) / r.width) * 100).toFixed(1));
-      const yPct = Number((((e.clientY - r.top) / r.height) * 100).toFixed(1));
+      const xPct = Number(Math.min(95, Math.max(5, ((e.clientX - r.left) / (r.width || 1)) * 100)).toFixed(1));
+      const yPct = Number(Math.min(95, Math.max(5, ((e.clientY - r.top) / (r.height || 1)) * 100)).toFixed(1));
       const menu = document.getElementById('ctx-menu');
       document.getElementById('ctx-target-label').textContent = target;
       menu.style.left = `${Math.min(window.innerWidth - 260, e.clientX)}px`;
@@ -1709,19 +1775,19 @@
       menu.classList.remove('hidden');
 
       document.getElementById('ctx-like').onclick = () => { menu.classList.add('hidden'); toggleLike(target); };
-      document.getElementById('ctx-add-pin').onclick = () => { menu.classList.add('hidden'); openPinEditor({ target, xPct, yPct }); };
-      document.getElementById('ctx-stamp-explain').onclick = () => { menu.classList.add('hidden'); openPinEditor({ target, xPct, yPct, stamps: ['? Explain Deeper'] }); };
-      document.getElementById('ctx-stamp-risk').onclick = () => { menu.classList.add('hidden'); openPinEditor({ target, xPct, yPct, stamps: ['⚠ Flag Risk'] }); };
-      document.getElementById('ctx-stamp-simplify').onclick = () => { menu.classList.add('hidden'); openPinEditor({ target, xPct, yPct, stamps: ['✂ Simplify'] }); };
-      document.getElementById('ctx-sketch').onclick = () => { menu.classList.add('hidden'); runtime.toolMode = 'sketch'; updateHud(); };
+      document.getElementById('ctx-add-pin').onclick = () => { menu.classList.add('hidden'); closePopover(); openPinEditor({ target, xPct, yPct }); };
+      document.getElementById('ctx-stamp-explain').onclick = () => { menu.classList.add('hidden'); closePopover(); openPinEditor({ target, xPct, yPct, stamps: ['? Explain Deeper'] }); };
+      document.getElementById('ctx-stamp-risk').onclick = () => { menu.classList.add('hidden'); closePopover(); openPinEditor({ target, xPct, yPct, stamps: ['⚠ Flag Risk'] }); };
+      document.getElementById('ctx-stamp-simplify').onclick = () => { menu.classList.add('hidden'); closePopover(); openPinEditor({ target, xPct, yPct, stamps: ['✂ Simplify'] }); };
+      document.getElementById('ctx-sketch').onclick = () => { menu.classList.add('hidden'); closePopover(); runtime.toolMode = 'sketch'; updateHud(); };
     });
 
-    // Highlight-to-Quote
+    // Highlight-to-Quote Anywhere in the App
     document.addEventListener('mouseup', () => {
       const sel = window.getSelection();
       const txt = sel ? sel.toString().trim() : '';
       const pill = document.getElementById('selection-pill');
-      if (txt.length >= 6 && sel.anchorNode && document.getElementById('stage').contains(sel.anchorNode)) {
+      if (txt.length >= 6 && sel.anchorNode && document.getElementById('app').contains(sel.anchorNode)) {
         const range = sel.getRangeAt(0).getBoundingClientRect();
         runtime.pendingSelection = { quote: txt.slice(0, 180), target: sel.anchorNode.parentElement?.closest('[data-annotatable]')?.dataset.annotatable || currentViewKey() };
         document.getElementById('selection-preview').textContent = `"${runtime.pendingSelection.quote}"`;
