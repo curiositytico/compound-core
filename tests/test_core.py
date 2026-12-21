@@ -144,6 +144,9 @@ class CompoundCoreTests(unittest.TestCase):
                 "--mode", "audit-return", "--loop", "3", "--allow-dirty",
             ], capture_output=True, text=True)
             self.assertEqual(r3.returncode, 0, r3.stderr)
+            self.assertIn("DeepSeek Harness.app", r3.stdout)
+            self.assertIn("dsh web", r3.stdout)
+            self.assertNotIn("dsh tui", r3.stdout)
 
             # Loop 4 MUST hard-stop with exit 2
             r4 = subprocess.run([

@@ -124,11 +124,13 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Parallel   : {parallel_note}")
     print(f"Git Status : {'clean ✓' if is_clean else 'dirty (--allow-dirty)'}")
     print(f"Patch File : {patch_file if patch_file else '(default profile)'}")
-    print("\n--- Option A: Manual Interactive Baseline (MLP Recommended) ---")
-    tui_cmd = f"cd {shlex.quote(str(repo))} && dsh tui" + (f" --patch {shlex.quote(str(patch_file))}" if patch_file else "")
-    print(tui_cmd)
-    print(f"\nCold-Pickup Prompt:\n  {prompt}")
-    print("\n--- Option B: Headless CLI Command (Turbo Mode) ---")
+    print("\n--- Option A: DeepSeek Harness Mac App (MLP Recommended) ---")
+    print(f"1. Open folder in DeepSeek Harness.app: {repo}")
+    print(f"2. Paste Cold-Pickup Prompt:\n  {prompt}")
+    print("\n--- Option B: Browser Web UI (Terminal) ---")
+    web_cmd = f"cd {shlex.quote(str(repo))} && dsh web" + (f" --patch {shlex.quote(str(patch_file))}" if patch_file else "")
+    print(web_cmd)
+    print("\n--- Option C: Headless CLI (Turbo Mode · --run) ---")
     print(" ".join(shlex.quote(part) for part in cmd))
 
     if args.run:

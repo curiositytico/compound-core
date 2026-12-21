@@ -16,10 +16,12 @@ test:
 validate-json:
     python3 -c 'import json, pathlib; [json.loads(p.read_text()) for p in [pathlib.Path("glossary.json"), pathlib.Path("adapters/antigravity/hooks.json"), pathlib.Path("adapters/antigravity/skills.json")]]; print("✓ JSON configs valid")'
 
-# Empirically validate dsh Cordis patch overlay against installed dsh binary
+# Empirically validate dsh Cordis patch overlay against installed dsh profiles (headless + web)
 smoke-dsh-patch:
     @if command -v dsh >/dev/null 2>&1; then \
-        dsh --profile headless --patch adapters/dsh/cordis.patch.yml --dump-config >/dev/null 2>&1 && echo "✓ dsh cordis.patch.yml validated by local dsh"; \
+        dsh --profile headless --patch adapters/dsh/cordis.patch.yml --dump-config >/dev/null 2>&1 \
+        && dsh --profile web --patch adapters/dsh/cordis.patch.yml --dump-config >/dev/null 2>&1 \
+        && echo "✓ dsh cordis.patch.yml validated on headless + web profiles"; \
     else \
         echo "⚠ dsh binary not found on PATH; skipped live patch validation"; \
     fi
