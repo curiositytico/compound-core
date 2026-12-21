@@ -20,6 +20,12 @@ Lean control-plane map discovered natively by both **Google Antigravity** and **
 - `docs/adr/` — Architecture Decision Records distilled from Track A spikes.
 - `docs/harness-xray.html` — Live visual map of this repository's harness configuration.
 
+## Execution & Handoff Lanes (Zero Vendor Lock-In)
+
+1. **In-Antigravity Fresh Subagent:** Hand off build or audit to a fresh isolated subagent (`Workspace: "branch"` or `"inherit"`, optionally a different model) reading ONLY the committed `docs/specs/NNN.md` and `git diff`.
+2. **Direct Autonomous `dsh` (No Human in the Middle):** Antigravity can invoke `dsh` headlessly inside Seatbelt via `just handoff-dsh docs/specs/NNN.md --auto` (`cordis.patch.yml` reuses saved DeepSeek credentials automatically).
+3. **Human-Assisted `dsh` App / Web:** Run `just handoff-dsh docs/specs/NNN.md` to open in `DeepSeek Harness.app` or `dsh web`.
+
 ## Hard Invariants
 
 1. **Empirically validate first:** Test CLI flags, library APIs, and data assumptions before writing production code or analytical prose.

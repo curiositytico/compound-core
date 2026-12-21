@@ -152,6 +152,7 @@ class CompoundCoreTests(unittest.TestCase):
             perm_pos = r3.stdout.find("--permission-mode workspace-write")
             self.assertNotEqual(patch_pos, -1, "Missing '--profile headless --patch' ordering")
             self.assertLess(patch_pos, perm_pos, "--patch must appear before --permission-mode")
+            self.assertIn("--auto", r3.stdout)
 
             # Loop 4 MUST hard-stop with exit 2
             r4 = subprocess.run([

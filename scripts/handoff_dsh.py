@@ -65,6 +65,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--loop", type=int, default=1, help="Bounce loop counter for audit-return (max 3).")
     parser.add_argument("--allow-dirty", action="store_true", help="Allow running with uncommitted git changes.")
     parser.add_argument("--run", action="store_true", help="Invoke `dsh --profile headless` live (turbo mode).")
+    parser.add_argument(
+        "--auto",
+        action="store_true",
+        help="Non-interactive autonomous Seatbelt run (equivalent to --run --approval-policy never; ideal when Antigravity invokes dsh directly).",
+    )
     parser.add_argument("--json", action="store_true", dest="dsh_json", help="Pass --json to headless dsh when using --run.")
     parser.add_argument(
         "--approval-policy",
@@ -73,6 +78,9 @@ def main(argv: list[str] | None = None) -> int:
         help="dsh headless approval policy (default: ask).",
     )
     args = parser.parse_args(argv)
+    if args.auto:
+        args.run = True
+        args.approval_policy = "never"
 
     repo = args.repo.resolve()
     spec_path = args.spec if args.spec.is_absolute() else (repo / args.spec)
@@ -132,8 +140,10 @@ def main(argv: list[str] | None = None) -> int:
     print("\n--- Option B: Browser Web UI (Terminal) ---")
     web_cmd = f"cd {shlex.quote(str(repo))} && dsh web" + (f" --patch {shlex.quote(str(patch_file))}" if patch_file else "")
     print(web_cmd)
-    print("\n--- Option C: Headless CLI (Turbo Mode · --run) ---")
+    print("\n--- Option C: Headless CLI (Direct / Autonomous Turbo Mode) ---")
     print(" ".join(shlex.quote(part) for part in cmd))
+    print("# Non-interactive Seatbelt shortcut (Antigravity -> dsh directly, no human copy-paste):")
+    print(f"just handoff-dsh {shlex.quote(spec_rel)} --auto")
 
     if args.run:
         if shutil.which("dsh") is None:

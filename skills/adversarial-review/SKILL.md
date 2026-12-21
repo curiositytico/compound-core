@@ -5,7 +5,10 @@ description: "Fresh-context adversarial verification across all 3 tracks: Cross-
 
 # Adversarial Verification (`core-adversarial-review`)
 
-Never let the same conversation context that drafted code, research, or prose be its sole judge. Run this skill in a **fresh session** (ideally across a different model/harness).
+Never let the same conversation context that drafted code, research, or prose be its sole judge. Run this skill in a **fresh session** using whichever handoff lane fits best:
+- **Lane A (Inside Antigravity):** Invoke a fresh isolated subagent (`invoke_subagent` with a different model/tier when available, reading ONLY `docs/specs/NNN.md`, `git diff`, and `just check` output — zero builder chat history).
+- **Lane B (Direct Headless `dsh`):** Antigravity can run `just handoff-dsh docs/specs/NNN.md --auto` directly from terminal (Seatbelt sandbox + saved local credentials via `cordis.patch.yml`, zero human copy-paste).
+- **Lane C (Human-Assisted App / Web):** Open the repo in `DeepSeek Harness.app` or `dsh web` for interactive inspection and Trajectory View forensics.
 
 ## Mode A — Software Cross-Model Audit (Track B · E6)
 
