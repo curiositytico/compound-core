@@ -147,6 +147,11 @@ class CompoundCoreTests(unittest.TestCase):
             self.assertIn("DeepSeek Harness.app", r3.stdout)
             self.assertIn("dsh web", r3.stdout)
             self.assertNotIn("dsh tui", r3.stdout)
+            # Launcher --patch MUST precede headless app-arg --permission-mode
+            patch_pos = r3.stdout.find("--profile headless --patch")
+            perm_pos = r3.stdout.find("--permission-mode workspace-write")
+            self.assertNotEqual(patch_pos, -1, "Missing '--profile headless --patch' ordering")
+            self.assertLess(patch_pos, perm_pos, "--patch must appear before --permission-mode")
 
             # Loop 4 MUST hard-stop with exit 2
             r4 = subprocess.run([

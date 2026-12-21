@@ -110,9 +110,11 @@ def main(argv: list[str] | None = None) -> int:
     ]
     patch_file = next((p for p in patch_candidates if p.exists()), None)
 
-    cmd = ["dsh", "--profile", "headless", "--permission-mode", "workspace-write", "--approval-policy", args.approval_policy]
+    # Launcher options (--profile, --patch) MUST precede headless app-args (--permission-mode, --approval-policy, --json)
+    cmd = ["dsh", "--profile", "headless"]
     if patch_file:
         cmd.extend(["--patch", str(patch_file)])
+    cmd.extend(["--permission-mode", "workspace-write", "--approval-policy", args.approval_policy])
     if args.dsh_json:
         cmd.append("--json")
     cmd.append(prompt)
