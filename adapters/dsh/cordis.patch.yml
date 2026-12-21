@@ -1,6 +1,12 @@
-# Empirically validated against dsh 0.3.0-rc.3 (--profile headless --patch <this-file> --dump-config)
+# Empirically validated against dsh 0.3.0-rc.3 (--profile headless & --profile web)
 # Reminder: Cordis patch `config` replaces the whole entry config (not deep-merged),
 # so every field of patched entries is specified explicitly.
+
+# Re-enable local credentials service in headless mode so `dsh --profile headless`
+# automatically reuses the API key already saved in DeepSeek Harness.app / dsh web.
+- id: credentials
+  name: '@deepseek-ai/dsh-credentials-local'
+  disabled: false
 
 - id: bash-sandbox
   name: '@deepseek-ai/dsh-bash-sandbox'

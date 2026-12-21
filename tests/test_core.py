@@ -220,6 +220,11 @@ class CompoundCoreTests(unittest.TestCase):
         self.assertIn("z_t1_recipes", xray_src)
         self.assertIn("scan_fingerprint", xray_src)
 
+        # 4. Tier-1 guard: ensure dsh cordis.patch.yml keeps local credentials enabled for headless turbo mode
+        patch_yml = (CORE / "adapters/dsh/cordis.patch.yml").read_text(encoding="utf-8")
+        self.assertIn("@deepseek-ai/dsh-credentials-local", patch_yml)
+        self.assertIn("disabled: false", patch_yml)
+
 
 if __name__ == "__main__":
     unittest.main()
