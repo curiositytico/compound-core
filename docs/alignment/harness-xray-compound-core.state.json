@@ -1,0 +1,78 @@
+{
+  "version": "2.2-mlp",
+  "round": 1,
+  "activeRevKey": "1:local-hub-da4003ca",
+  "changelogDismissedFor": null,
+  "archivedRounds": [],
+  "epIdx": 2,
+  "zoomId": null,
+  "decisions": {},
+  "reviewedKeystones": {
+    "k1": {
+      "reviewed": true,
+      "note": ""
+    },
+    "k2": {
+      "reviewed": true,
+      "note": ""
+    }
+  },
+  "likes": {},
+  "comments": [],
+  "nextCommentId": 1,
+  "sketchesByView": {},
+  "nextSketchId": 1,
+  "overallFeedbackMd": "### General Thoughts\n- \n\n### Risks / Gaps / Tweaks\n- \n\n### Deep Dives Requested\n- ",
+  "telemetry": {
+    "sessionStartedAt": 1797896441472,
+    "dwellMsByView": {
+      "L0_e0": 20093,
+      "L0_e2": 39
+    },
+    "visitCountsByView": {
+      "L0_e0": 1
+    },
+    "events": [
+      {
+        "ts": "2026-12-21T23:40:41.655Z",
+        "relSec": 0.2,
+        "type": "keystone_click",
+        "view": "L0_e0",
+        "target": "k1"
+      },
+      {
+        "ts": "2026-12-21T23:40:47.769Z",
+        "relSec": 6.3,
+        "type": "keystone_reviewed",
+        "view": "L0_e0",
+        "target": "k1"
+      },
+      {
+        "ts": "2026-12-21T23:43:41.021Z",
+        "relSec": 179.5,
+        "type": "keystone_click",
+        "view": "L0_e2",
+        "target": "k2"
+      },
+      {
+        "ts": "2026-12-21T23:43:46.118Z",
+        "relSec": 184.6,
+        "type": "keystone_reviewed",
+        "view": "L0_e2",
+        "target": "k2"
+      },
+      {
+        "ts": "2026-12-21T23:46:39.417Z",
+        "relSec": 357.9,
+        "type": "linked_map_open",
+        "view": "L0_e2",
+        "target": "/smoke-test-demo/docs/architecture.html",
+        "meta": {
+          "newTab": true
+        }
+      }
+    ]
+  },
+  "lastSavedBy": "Maintainer",
+  "lastSavedAt": "2026-12-21T23:46:39.679824+00:00"
+}

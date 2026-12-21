@@ -117,7 +117,7 @@ def scan_architecture(repo: Path, out_html: Path | None) -> dict:
 
     out_dir = out_html.parent if out_html else (repo / "docs")
     linked = discover_linked_maps(repo, out_dir)
-    fp = hashlib.sha256(json.dumps([(m["key"], len(m["files"]), m["total_lines"]) for m in modules]).encode()).hexdigest()[:8]
+    fp = hashlib.sha256(json.dumps(["k1-attached", [(m["key"], len(m["files"]), m["total_lines"]) for m in modules]]).encode()).hexdigest()[:8]
 
     episodes = []
     views = {}
@@ -139,6 +139,7 @@ def scan_architecture(repo: Path, out_html: Path | None) -> dict:
                 {"label": f"{mod['key']}/", "sub": f"{len(mod['files'])} files", "color": mod["color"]},
                 {"label": f"{mod['total_lines']} L", "sub": "Tracked", "color": "var(--primary)"},
             ],
+            "keystoneId": "k1" if idx == 0 else None,
             "zoomId": zid,
         })
         cards = [

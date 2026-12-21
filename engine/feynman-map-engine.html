@@ -950,16 +950,18 @@
         e.stopPropagation(); runtime.toolMode = 'explore';
         const nextK = kKeys.find(id => !persisted.reviewedKeystones[id]) || kKeys[0];
         persisted.epIdx = MAP_DATA.keystones[nextK].ep || 0; persisted.zoomId = null; renderAll(false);
-        const anchor = document.querySelector(`.svg-badge[data-btype="keystone"][data-bid="${nextK}"]`);
-        if (anchor) openPopover('keystone', nextK, anchor, false);
+        const anchor = document.querySelector(`.svg-badge[data-btype="keystone"][data-bid="${nextK}"]`)
+          || document.querySelector(`.svg-node[data-ep="${persisted.epIdx}"]`);
+        openPopover('keystone', nextK, anchor || null, false);
       });
       const jq = document.getElementById('jump-next-q');
       if (jq) jq.addEventListener('click', (e) => {
         e.stopPropagation(); runtime.toolMode = 'explore';
         const nextQ = qKeys.find(id => !persisted.decisions[id]) || qKeys[0];
         persisted.epIdx = MAP_DATA.questions[nextQ].ep || 0; persisted.zoomId = null; renderAll(false);
-        const anchor = document.querySelector(`.svg-badge[data-btype="question"][data-bid="${nextQ}"]`);
-        if (anchor) openPopover('question', nextQ, anchor, false);
+        const anchor = document.querySelector(`.svg-badge[data-btype="question"][data-bid="${nextQ}"]`)
+          || document.querySelector(`.svg-node[data-ep="${persisted.epIdx}"]`);
+        openPopover('question', nextQ, anchor || null, false);
       });
       wireChildAreaButtons(bar);
     }

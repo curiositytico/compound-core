@@ -1,0 +1,159 @@
+{
+  "version": "2.2-mlp",
+  "round": 2,
+  "activeRevKey": "2:v1.5.0-r2",
+  "changelogDismissedFor": null,
+  "archivedRounds": [],
+  "epIdx": 4,
+  "zoomId": null,
+  "decisions": {
+    "q1": {
+      "mode": "accepted",
+      "text": "Adopt this 4-quadrant linked map system as the standard production loop for your first real project.",
+      "qText": "Does this 4-map interconnected architecture (Spec → Architecture → Change Review → Harness X-Ray) cover your full Human–AI alignment loop?"
+    }
+  },
+  "reviewedKeystones": {
+    "k1": {
+      "reviewed": true,
+      "note": ""
+    },
+    "k2": {
+      "reviewed": true,
+      "note": ""
+    },
+    "k3": {
+      "reviewed": true,
+      "note": ""
+    }
+  },
+  "likes": {},
+  "comments": [],
+  "nextCommentId": 1,
+  "sketchesByView": {},
+  "nextSketchId": 1,
+  "overallFeedbackMd": "### General Thoughts\n- \n\n### Risks / Gaps / Tweaks\n- \n\n### Deep Dives Requested\n- ",
+  "telemetry": {
+    "sessionStartedAt": 1797896024822,
+    "dwellMsByView": {
+      "L0_e0": 82330,
+      "L0_e1": 2233,
+      "L0_e2": 25884,
+      "L0_e3": 65367,
+      "L0_e4": 33266,
+      "z_stage5": 192
+    },
+    "visitCountsByView": {
+      "L0_e0": 1,
+      "L0_e1": 1,
+      "L0_e2": 1,
+      "L0_e3": 1,
+      "L0_e4": 1
+    },
+    "events": [
+      {
+        "ts": "2026-12-21T23:37:18.970Z",
+        "relSec": 214.1,
+        "type": "history_click",
+        "view": "L0_e0",
+        "target": "h1"
+      },
+      {
+        "ts": "2026-12-21T23:37:38.936Z",
+        "relSec": 234.1,
+        "type": "keystone_click",
+        "view": "L0_e0",
+        "target": "k1"
+      },
+      {
+        "ts": "2026-12-21T23:38:04.486Z",
+        "relSec": 259.7,
+        "type": "keystone_reviewed",
+        "view": "L0_e0",
+        "target": "k1"
+      },
+      {
+        "ts": "2026-12-21T23:38:08.619Z",
+        "relSec": 263.8,
+        "type": "step_next",
+        "view": "L0_e1",
+        "target": "st2"
+      },
+      {
+        "ts": "2026-12-21T23:38:10.852Z",
+        "relSec": 266,
+        "type": "step_next",
+        "view": "L0_e2",
+        "target": "st3"
+      },
+      {
+        "ts": "2026-12-21T23:38:18.369Z",
+        "relSec": 273.5,
+        "type": "history_click",
+        "view": "L0_e2",
+        "target": "h2"
+      },
+      {
+        "ts": "2026-12-21T23:38:36.736Z",
+        "relSec": 291.9,
+        "type": "step_next",
+        "view": "L0_e3",
+        "target": "st4"
+      },
+      {
+        "ts": "2026-12-21T23:38:48.187Z",
+        "relSec": 303.4,
+        "type": "question_click",
+        "view": "L0_e3",
+        "target": "q1"
+      },
+      {
+        "ts": "2026-12-21T23:39:16.819Z",
+        "relSec": 332,
+        "type": "question_decided",
+        "view": "L0_e3",
+        "target": "q1",
+        "meta": {
+          "mode": "accepted"
+        }
+      },
+      {
+        "ts": "2026-12-21T23:39:23.203Z",
+        "relSec": 338.4,
+        "type": "keystone_click",
+        "view": "L0_e3",
+        "target": "k2"
+      },
+      {
+        "ts": "2026-12-21T23:39:36.302Z",
+        "relSec": 351.5,
+        "type": "keystone_reviewed",
+        "view": "L0_e3",
+        "target": "k2"
+      },
+      {
+        "ts": "2026-12-21T23:39:42.103Z",
+        "relSec": 357.3,
+        "type": "step_next",
+        "view": "L0_e4",
+        "target": "st5"
+      },
+      {
+        "ts": "2026-12-21T23:40:00.336Z",
+        "relSec": 375.5,
+        "type": "keystone_click",
+        "view": "L0_e4",
+        "target": "k3"
+      },
+      {
+        "ts": "2026-12-21T23:40:15.369Z",
+        "relSec": 390.5,
+        "type": "keystone_reviewed",
+        "view": "L0_e4",
+        "target": "k3"
+      }
+    ]
+  },
+  "lastSavedBy": "Maintainer",
+  "lastSavedAt": "2026-12-21T23:40:25.641491+00:00"
+}

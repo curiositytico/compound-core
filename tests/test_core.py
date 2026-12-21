@@ -346,15 +346,21 @@ class CompoundCoreTests(unittest.TestCase):
             all_cards = [c for v in diff_data["views"].values() for c in v["cards"]]
             self.assertTrue(any("--auto" in (c.get("detail") or {}).get("diff", "") for c in all_cards))
 
-            # Run build_arch against compound-core
+            # Run build_arch against compound-core and verify no orphan keystones (every keystone attached to an episode/card!)
+            out_arch_json = Path(tmp) / "arch.json"
             r_arch = subprocess.run([
                 sys.executable, str(CORE / "scripts/build_arch.py"),
                 "--repo", str(CORE), "--core", str(CORE),
+                "--skeleton-out", str(out_arch_json),
                 "--out", str(out_arch_html),
             ], capture_output=True, text=True)
             self.assertEqual(r_arch.returncode, 0, r_arch.stderr)
             self.assertTrue(out_arch_html.exists())
             self.assertIn("scripts/", out_arch_html.read_text(encoding="utf-8"))
+            arch_data = json.loads(out_arch_json.read_text(encoding="utf-8"))
+            attached_k = {ep.get("keystoneId") for ep in arch_data["episodes"] if ep.get("keystoneId")}
+            for kid in (arch_data.get("keystones") or {}):
+                self.assertIn(kid, attached_k, f"Orphan keystone '{kid}' not attached to any episode in build_arch.py!")
 
 
 if __name__ == "__main__":
