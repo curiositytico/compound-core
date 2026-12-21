@@ -204,13 +204,16 @@ class CompoundCoreTests(unittest.TestCase):
         self.assertIn("document.body.contains(e.target)", engine_html)
         self.assertIn("validK.has(k)", engine_html)
         self.assertIn("top.type === 'card_detail'", engine_html)
+        self.assertIn("archivedRounds", engine_html)
+        self.assertIn("MAP_REV_KEY", engine_html)
         self.assertNotIn('width="132"', engine_html)
 
-        # 3. Tier-1 guard: ensure build_xray parses parameterized just recipes, emits clean K1/K2 IDs, and builds L2 recipe deep dives
+        # 3. Tier-1 guard: ensure build_xray parses parameterized just recipes, emits clean K1/K2 IDs, revision hash, and builds L2 recipe deep dives
         xray_src = (CORE / "scripts/build_xray.py").read_text(encoding="utf-8")
         self.assertNotIn("x_k1", xray_src)
         self.assertIn(":(?!=)", xray_src)
         self.assertIn("z_t1_recipes", xray_src)
+        self.assertIn("scan_fingerprint", xray_src)
 
 
 if __name__ == "__main__":

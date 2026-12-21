@@ -34,10 +34,11 @@ Use this skill during **Stage 1 (Frame)** to align human and AI mental models be
    ```
 3. Present the map and stop to collect the user's exported feedback before mutating production files.
 
-## 3. Ingesting Exported Human Feedback
+## 3. Ingesting Exported Human Feedback & Multi-Round Rollover
 
 When the human pastes back their `Overall Feedback` export:
 - Lock every `ACCEPTED REC` and `CUSTOM OVERRIDE` decision into `docs/specs/NNN.md`.
 - Incorporate `👍 Likes` as explicit design constraints to preserve.
 - Resolve every pinned comment and annotated shape before starting Stage 3 (Produce).
+- **If regenerating the visual map for Round N+1:** Increment `"round": N + 1` and populate `"changelog": ["..."]` in `docs/specs/NNN.map.json` before re-running `just render-map`. The engine automatically carries forward locked decisions, reviewed keystones, likes, and cumulative telemetry while auto-archiving prior-round pins and shapes off the canvas.
 - Log glossary hotspots and revisit loops from the Telemetry Digest for Stage 5 compounding.

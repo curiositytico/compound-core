@@ -263,6 +263,7 @@
 
     <div id="stage" class="stage-wrap rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 space-y-2.5">
       <div id="alignment-bar" data-annotatable="Alignment Progress Bar" class="rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2"></div>
+      <div id="changelog-banner" data-annotatable="Round Changelog" class="hidden rounded-lg border border-[var(--primary)] bg-[var(--background)] px-3 py-2 text-xs font-mono"></div>
 
       <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
         <div class="flex flex-wrap items-center gap-2">
@@ -470,14 +471,19 @@
     }
 
     // =========================================================================
-    // STATE + FIRST-CLASS ACCURATE TELEMETRY
+    // ROUND-AWARE STATE + FIRST-CLASS ACCURATE TELEMETRY
     // =========================================================================
     const STORAGE_KEY = `feynman-whiteboard:${MAP_DATA.mapId}`;
+    const MAP_ROUND = Number(MAP_DATA.round || 1);
+    const MAP_REV_KEY = `${MAP_ROUND}:${MAP_DATA.revision || ''}`;
 
     function buildSeedState() {
       return {
         version: '2.2-mlp',
-        round: 1,
+        round: MAP_ROUND,
+        activeRevKey: MAP_REV_KEY,
+        changelogDismissedFor: null,
+        archivedRounds: [],
         epIdx: 0,
         zoomId: null,
         decisions: {},
@@ -498,11 +504,55 @@
         if (raw) {
           const p = JSON.parse(raw);
           if (p && p.version === '2.2-mlp') {
-            // Prune stale decision/keystone IDs if the map schema evolved between versions
-            const validQ = new Set(Object.keys(MAP_DATA.questions || {}));
+            p.archivedRounds = Array.isArray(p.archivedRounds) ? p.archivedRounds : [];
+            const validQ = MAP_DATA.questions || {};
             const validK = new Set(Object.keys(MAP_DATA.keystones || {}));
-            p.decisions = Object.fromEntries(Object.entries(p.decisions || {}).filter(([k]) => validQ.has(k)));
-            p.reviewedKeystones = Object.fromEntries(Object.entries(p.reviewedKeystones || {}).filter(([k]) => validK.has(k)));
+
+            // Carry forward decisions only when ID still exists AND question text wasn't rewritten
+            p.decisions = Object.fromEntries(
+              Object.entries(p.decisions || {}).filter(([qid, dec]) => {
+                if (!validQ[qid]) return false;
+                if (dec && dec.qText && dec.qText !== validQ[qid].question) return false;
+                return true;
+              })
+            );
+            p.reviewedKeystones = Object.fromEntries(
+              Object.entries(p.reviewedKeystones || {}).filter(([k]) => validK.has(k))
+            );
+
+            // Detect Round / Revision Rollover -> auto-archive prior round pins, shapes & overall notes!
+            const prevRev = p.activeRevKey || `${p.round || 1}:`;
+            if (prevRev !== MAP_REV_KEY) {
+              const prevShapes = Object.entries(p.sketchesByView || {}).flatMap(([vk, arr]) => arr.map(s => ({ vk, ...s })));
+              const prevNotes = (p.overallFeedbackMd && p.overallFeedbackMd.trim() !== DEFAULT_OVERALL_MD.trim())
+                ? p.overallFeedbackMd.trim() : '';
+              if ((p.comments && p.comments.length) || prevShapes.length || prevNotes) {
+                p.archivedRounds.push({
+                  round: p.round || 1,
+                  revKey: prevRev,
+                  archivedAt: new Date().toISOString(),
+                  comments: p.comments || [],
+                  sketches: prevShapes,
+                  overallFeedbackMd: prevNotes
+                });
+              }
+              p.comments = [];
+              p.sketchesByView = {};
+              p.overallFeedbackMd = DEFAULT_OVERALL_MD;
+              p.round = MAP_DATA.round ? MAP_ROUND : ((p.round || 1) + 1);
+              p.activeRevKey = MAP_REV_KEY;
+              p.changelogDismissedFor = null;
+              p.telemetry = p.telemetry || { sessionStartedAt: Date.now(), dwellMsByView: {}, visitCountsByView: {}, events: [] };
+              p.telemetry.events.push({
+                ts: new Date().toISOString(),
+                relSec: Number(((Date.now() - p.telemetry.sessionStartedAt) / 1000).toFixed(1)),
+                type: 'round_rollover',
+                view: 'L0_e0',
+                target: MAP_REV_KEY,
+                meta: { from: prevRev, archivedCount: p.archivedRounds.length }
+              });
+            }
+
             if (p.zoomId && !(MAP_DATA.views && MAP_DATA.views[p.zoomId])) p.zoomId = null;
             if (typeof p.epIdx !== 'number' || p.epIdx < 0 || p.epIdx >= MAP_DATA.episodes.length) p.epIdx = 0;
             return p;
@@ -734,6 +784,32 @@
       });
     }
 
+    function renderChangelogBanner() {
+      const banner = document.getElementById('changelog-banner');
+      const items = Array.isArray(MAP_DATA.changelog) ? MAP_DATA.changelog : [];
+      if (!items.length || persisted.changelogDismissedFor === MAP_REV_KEY) {
+        banner.classList.add('hidden');
+        return;
+      }
+      banner.classList.remove('hidden');
+      const archivedN = (persisted.archivedRounds || []).length;
+      const expanded = Boolean(runtime.changelogExpanded);
+      banner.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 text-[var(--primary)] font-semibold">
+            <span>✨ Round ${persisted.round} Updated</span>
+            <span class="text-[var(--muted-foreground)] font-normal">· ${items.length} change(s) applied${archivedN ? ` · ${archivedN} prior round archived cleanly` : ''}</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-toggle-changelog" class="px-2 py-0.5 rounded border border-[var(--primary)] text-[var(--primary)] bg-[var(--card)] clickable">${expanded ? 'Hide Changes' : 'Verify Changes'}</button>
+            <button id="btn-dismiss-changelog" class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] bg-[var(--card)] clickable">Dismiss ✓</button>
+          </div>
+        </div>
+        ${expanded ? `<ul class="mt-2 pt-2 border-t border-[var(--border)] space-y-1 text-[var(--foreground)] font-sans text-xs list-disc pl-5">${items.map(it => `<li>${renderRichText(it)}</li>`).join('')}</ul>` : ''}`;
+      document.getElementById('btn-toggle-changelog').onclick = (e) => { e.stopPropagation(); runtime.changelogExpanded = !runtime.changelogExpanded; renderChangelogBanner(); };
+      document.getElementById('btn-dismiss-changelog').onclick = (e) => { e.stopPropagation(); persisted.changelogDismissedFor = MAP_REV_KEY; saveState(); renderChangelogBanner(); };
+    }
+
     function updateHud() {
       const totalShapes = Object.values(persisted.sketchesByView).reduce((a, b) => a + b.length, 0);
       document.getElementById('feedback-badge').textContent = `(${persisted.comments.length + totalShapes + Object.keys(persisted.likes).length})`;
@@ -746,6 +822,7 @@
       sketchSvg.style.pointerEvents = sketchActive ? 'auto' : 'none';
       sketchSvg.style.cursor = sketchActive ? 'crosshair' : 'default';
       renderAlignmentBar();
+      renderChangelogBanner();
     }
 
     function renderNavigation() {
@@ -1257,7 +1334,7 @@
           pop.querySelectorAll('[data-qtab]').forEach(btn => btn.addEventListener('click', (e) => { e.stopPropagation(); activeTab = btn.dataset.qtab; drawQ(); }));
           document.getElementById('q-accept').addEventListener('click', (e) => {
             e.stopPropagation();
-            persisted.decisions[q.id] = { mode: 'accepted', text: q.recommendation };
+            persisted.decisions[q.id] = { mode: 'accepted', text: q.recommendation, qText: q.question };
             trackEvent('question_decided', q.id, { mode: 'accepted' });
             closePopover(); renderAll(false);
           });
@@ -1265,7 +1342,7 @@
             e.stopPropagation();
             const val = document.getElementById('q-custom').value.trim();
             if (!val) return;
-            persisted.decisions[q.id] = { mode: 'custom', text: val };
+            persisted.decisions[q.id] = { mode: 'custom', text: val, qText: q.question };
             trackEvent('question_decided', q.id, { mode: 'custom' });
             closePopover(); renderAll(false);
           });
@@ -1675,8 +1752,9 @@
         lines.push('');
       }
       const glossHot = Object.entries(stats.glossCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}(${v})`).join(', ') || 'none';
+      const archivedRoundsCount = (persisted.archivedRounds || []).length;
       lines.push('### 7. Alignment Telemetry Digest');
-      lines.push(`- **Session:** ${stats.totalSec}s · **Events:** ${stats.totalEvents} · **Revisit loops:** ${stats.revisitLoops}`);
+      lines.push(`- **Round:** ${persisted.round}${archivedRoundsCount ? ` (${archivedRoundsCount} prior round(s) archived)` : ''} · **Session:** ${stats.totalSec}s · **Events:** ${stats.totalEvents} · **Revisit loops:** ${stats.revisitLoops}`);
       lines.push(`- **Glossary hotspots:** ${glossHot}`);
       lines.push(`- **Mix:** ${stats.totalLikes} likes · ${stats.totalPins} pins · ${stats.totalSketches} shapes`);
       return lines.join('\n');
@@ -1688,15 +1766,29 @@
       document.getElementById('modal-overlay').classList.remove('hidden');
       updateHud();
       const stats = computeTelemetrySummary();
+      const archived = persisted.archivedRounds || [];
+      const archivedHtml = archived.length ? `
+        <details class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs font-mono">
+          <summary class="cursor-pointer font-semibold text-[var(--muted-foreground)]">📦 Prior Round History (${archived.length} archived round${archived.length > 1 ? 's' : ''} — excluded from current export)</summary>
+          <div class="mt-2 space-y-2 border-t border-[var(--border)] pt-2 max-h-[150px] overflow-y-auto text-[var(--muted-foreground)]">
+            ${archived.map(ar => `
+              <div>
+                <div class="font-bold text-[var(--foreground)]">Round ${ar.round} · ${ar.comments.length} pin(s), ${ar.sketches.length} shape(s)</div>
+                ${ar.comments.map(c => `<div class="pl-2">• Pin #${c.id} [${escapeHtml(c.target)}]: ${escapeHtml(c.text || (c.stamps || []).join(', '))}</div>`).join('')}
+                ${ar.sketches.map(s => `<div class="pl-2">• Shape S${s.id} [${escapeHtml((s.touchedTargets || []).join(', '))}]: ${escapeHtml(s.note || '(Highlighted)')}</div>`).join('')}
+              </div>`).join('')}
+          </div>
+        </details>` : '';
 
       box.innerHTML = `
         <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
-          <h3 class="text-base font-bold">💬 Overall Feedback & Export</h3>
+          <h3 class="text-base font-bold">💬 Overall Feedback & Export (Round ${persisted.round})</h3>
           <button id="m-close" class="text-xs font-mono text-[var(--muted-foreground)] clickable">✕ Close</button>
         </div>
+        ${archivedHtml}
         <div class="space-y-1.5">
           <label class="text-xs font-mono text-[var(--muted-foreground)]">Document-Wide Notes (Markdown template):</label>
-          <textarea id="overall-md" rows="6" class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs font-mono text-[var(--foreground)]">${escapeHtml(persisted.overallFeedbackMd)}</textarea>
+          <textarea id="overall-md" rows="5" class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs font-mono text-[var(--foreground)]">${escapeHtml(persisted.overallFeedbackMd)}</textarea>
         </div>
         <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs font-mono flex flex-wrap justify-between gap-2 text-[var(--muted-foreground)]">
           <span>Session: <strong class="text-[var(--foreground)]">${stats.totalSec}s</strong></span>

@@ -12,6 +12,7 @@ Zero third-party dependencies (Python 3 stdlib only).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import re
@@ -400,8 +401,30 @@ def build_xray_map(scan: dict) -> dict:
             "cards": recipe_cards,
         }
 
+    scan_fingerprint = hashlib.sha256(
+        json.dumps(
+            {
+                "agents": [(f["path"], f["bytes"]) for f in scan["agents_files"]],
+                "core_skills": [s["name"] for s in scan["core_skills"]],
+                "local_skills": [s["name"] for s in scan["local_skills"]],
+                "core_ver": core_ver,
+                "recipes": [r["name"] for r in recipes],
+                "hooks": scan["hooks_names"],
+                "worktrees_ok": worktrees_ok,
+            },
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()[:8]
+
     return {
         "mapId": f"harness-xray-{re.sub(r'[^a-z0-9-]+', '-', repo_name.lower())}",
+        "round": 1,
+        "revision": f"{core_ver}-{scan_fingerprint}",
+        "changelog": [
+            f"Live Repo Harness X-Ray synced at `compound-core` `{core_ver}` (`rev {scan_fingerprint}`)",
+            f"Detected {len(scan['agents_files'])} `AGENTS.md`, {len(scan['core_skills'])} core skills, {len(scan['local_skills'])} local skills, and {len(recipes)} `just` recipes",
+            "Click `justfile` for L2 deterministic recipe drill-downs, or click any Skill / Adapter card for deep-dive popovers",
+        ],
         "kicker": "Repo Harness X-Ray · Live Scan",
         "title": f"{repo_name} — Harness X-Ray",
         "rootLabel": f"{repo_name} Harness",
