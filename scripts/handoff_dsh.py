@@ -64,6 +64,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mode", choices=["build", "audit-return"], default="build", help="Handoff direction.")
     parser.add_argument("--loop", type=int, default=1, help="Bounce loop counter for audit-return (max 3).")
     parser.add_argument("--allow-dirty", action="store_true", help="Allow running with uncommitted git changes.")
+    parser.add_argument(
+        "--skip-alignment-gate",
+        action="store_true",
+        help="Explicitly bypass pre-handoff visual spec alignment verification (not recommended).",
+    )
     parser.add_argument("--run", action="store_true", help="Invoke `dsh --profile headless` live (turbo mode).")
     parser.add_argument(
         "--auto",
@@ -106,6 +111,24 @@ def main(argv: list[str] | None = None) -> int:
         print("✗ BLOCKED: Git working tree is not clean. Commit your spec before cold handoff (or pass --allow-dirty):", file=sys.stderr)
         print(dirty_out, file=sys.stderr)
         return 1
+
+    # Direction A Tier-1 Gate: block handoff if companion visual spec still has unresolved ?/! or open pins/shapes!
+    if not args.skip_alignment_gate and args.mode == "build":
+        verifier = next(
+            (p for p in (repo / ".agents/core-tools/scripts/verify_alignment.py", repo / "scripts/verify_alignment.py") if p.exists()),
+            None,
+        )
+        if verifier is not None:
+            v_res = subprocess.run(
+                [sys.executable, str(verifier), "--repo", str(repo), "--spec", str(spec_path)],
+                capture_output=True,
+                text=True,
+            )
+            if v_res.returncode != 0:
+                print("✗ BLOCKED BY TIER-1 ALIGNMENT GATE (resolve visual spec pendings before building):", file=sys.stderr)
+                if v_res.stderr:
+                    print(v_res.stderr.strip(), file=sys.stderr)
+                return 1
 
     spec_rel = spec_path.relative_to(repo).as_posix() if spec_path.is_relative_to(repo) else str(spec_path)
     spec_text = spec_path.read_text(encoding="utf-8")

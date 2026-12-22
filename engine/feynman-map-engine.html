@@ -209,6 +209,15 @@
     #modal-overlay {
       z-index: 90;
     }
+    #tree-backdrop {
+      z-index: 80;
+    }
+    #tree-drawer {
+      z-index: 82;
+      width: 336px;
+      max-width: calc(100vw - 24px);
+      box-shadow: 16px 0 42px rgba(0, 0, 0, 0.45);
+    }
     #measure-host {
       position: fixed;
       visibility: hidden;
@@ -243,6 +252,7 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5">
+        <button id="btn-tree-drawer" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-mono font-semibold hover:border-[var(--primary)] clickable" title="Toggle Workspace Map Tree (T)">☰ Tree</button>
         <button id="btn-theme-toggle" class="hidden px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-mono clickable">☀ Light</button>
         <div class="flex items-center bg-[var(--card)] border border-[var(--border)] rounded-lg p-0.5 gap-0.5">
           <button id="tool-explore" data-active="true" class="tool-btn px-2.5 py-1 rounded-md border border-transparent text-xs font-mono clickable">Explore</button>
@@ -362,6 +372,9 @@
   </div>
 
   <div id="popover" class="hidden rounded-xl border border-[var(--border)] bg-[var(--card)] p-4"></div>
+
+  <div id="tree-backdrop" class="hidden fixed inset-0 bg-black/45"></div>
+  <aside id="tree-drawer" class="hidden fixed top-0 left-0 bottom-0 bg-[var(--card)] border-r border-[var(--border)] p-4 flex flex-col gap-3 overflow-y-auto"></aside>
 
   <div id="modal-overlay" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center p-4">
     <div id="modal-box" class="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--card)] p-5 space-y-3"></div>
@@ -648,6 +661,7 @@
       motionToken: 0, pendingSelection: null, viewEnteredAt: Date.now(),
       activeViewKeyForDwell: null,
       liveSync: false, reviewer: '', treeAreas: Array.isArray(PAYLOAD.staticTreeStatus) ? PAYLOAD.staticTreeStatus : [],
+      workspaceTree: null, treeFilter: 'all',
       syncTimer: null
     };
 
@@ -675,14 +689,131 @@
     async function refreshLiveTreeStatus() {
       if (!runtime.liveSync) return;
       try {
-        const res = await fetch(`/api/tree-status?mapPath=${encodeURIComponent(window.location.pathname)}`);
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data && data.ok && Array.isArray(data.areas)) {
-          runtime.treeAreas = data.areas.filter(a => !a.isCurrent);
-          renderAlignmentBar();
+        const [treeRes, wsRes] = await Promise.all([
+          fetch(`/api/tree-status?mapPath=${encodeURIComponent(window.location.pathname)}`),
+          fetch('/api/workspace-tree')
+        ]);
+        if (treeRes.ok) {
+          const data = await treeRes.json();
+          if (data && data.ok && Array.isArray(data.areas)) {
+            runtime.treeAreas = data.areas.filter(a => !a.isCurrent);
+            renderAlignmentBar();
+          }
+        }
+        if (wsRes.ok) {
+          const ws = await wsRes.json();
+          if (ws && ws.ok) {
+            runtime.workspaceTree = ws;
+            updateTreeButtonBadge();
+            if (!document.getElementById('tree-drawer').classList.contains('hidden')) renderTreeDrawer();
+          }
         }
       } catch {}
+    }
+
+    const QUAD_ICON = { architecture: '🏛', spec: '📐', review: '🔀', xray: '🔬', investigation: '🔎' };
+
+    function getTreeModelForDrawer() {
+      if (runtime.workspaceTree && Array.isArray(runtime.workspaceTree.repos)) return runtime.workspaceTree;
+      const fallbackNodes = [
+        {
+          mapId: MAP_DATA.mapId, label: MAP_DATA.rootLabel || MAP_DATA.title, quadrant: 'architecture',
+          href: window.location.pathname || '#', repo: 'Current Map',
+          pendingQ: Object.keys(MAP_DATA.questions || {}).filter(id => !persisted.decisions[id]).length,
+          pendingK: Object.keys(MAP_DATA.keystones || {}).filter(id => !persisted.reviewedKeystones[id]).length,
+          pins: persisted.comments.length,
+          shapes: Object.values(persisted.sketchesByView).reduce((a, b) => a + b.length, 0),
+          historyCount: Object.keys(MAP_DATA.history || {}).length
+        },
+        ...(runtime.treeAreas || [])
+      ];
+      const byRepo = {};
+      fallbackNodes.forEach(n => { const r = n.repo || 'Linked Maps'; byRepo[r] = byRepo[r] || []; byRepo[r].push(n); });
+      return {
+        totals: {
+          maps: fallbackNodes.length,
+          pendingQ: fallbackNodes.reduce((a, n) => a + (n.pendingQ || 0), 0),
+          pendingK: fallbackNodes.reduce((a, n) => a + (n.pendingK || 0), 0),
+          openFeedback: fallbackNodes.reduce((a, n) => a + (n.pins || 0) + (n.shapes || 0), 0)
+        },
+        repos: Object.entries(byRepo).map(([name, nodes]) => ({ name, nodes }))
+      };
+    }
+
+    function updateTreeButtonBadge() {
+      const btn = document.getElementById('btn-tree-drawer');
+      if (!btn) return;
+      const m = getTreeModelForDrawer();
+      const pend = (m.totals.pendingQ || 0) + (m.totals.pendingK || 0) + (m.totals.openFeedback || 0);
+      btn.textContent = pend ? `☰ Tree (${pend})` : '☰ Tree ✓';
+      btn.style.borderColor = pend ? 'var(--warning)' : 'var(--border)';
+      btn.style.color = pend ? 'var(--warning)' : 'var(--foreground)';
+    }
+
+    function openTreeDrawer() {
+      document.getElementById('tree-backdrop').classList.remove('hidden');
+      document.getElementById('tree-drawer').classList.remove('hidden');
+      renderTreeDrawer();
+    }
+
+    function closeTreeDrawer() {
+      document.getElementById('tree-backdrop').classList.add('hidden');
+      document.getElementById('tree-drawer').classList.add('hidden');
+    }
+
+    function renderTreeDrawer() {
+      const el = document.getElementById('tree-drawer');
+      const m = getTreeModelForDrawer();
+      const atlasHref = runtime.liveSync ? '/' : 'index.html';
+      el.innerHTML = `
+        <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+          <div>
+            <div class="text-xs font-mono text-[var(--primary)] uppercase font-bold">Workspace Map Tree</div>
+            <div class="text-xs font-mono text-[var(--muted-foreground)]">${m.totals.maps} map(s) · ${m.totals.pendingQ}? ${m.totals.pendingK}! ${m.totals.openFeedback ? `· 💬${m.totals.openFeedback}` : ''}</div>
+          </div>
+          <button id="tree-close" class="text-xs font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)] clickable">✕</button>
+        </div>
+        <div class="flex items-center justify-between gap-2 text-xs font-mono">
+          <div class="flex bg-[var(--background)] border border-[var(--border)] rounded-lg p-0.5">
+            <button id="tf-all" class="px-2 py-0.5 rounded clickable ${runtime.treeFilter === 'all' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-bold' : 'text-[var(--muted-foreground)]'}">All</button>
+            <button id="tf-pend" class="px-2 py-0.5 rounded clickable ${runtime.treeFilter === 'pending' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-bold' : 'text-[var(--muted-foreground)]'}">Pending Only</button>
+          </div>
+          <a href="${atlasHref}" class="px-2 py-1 rounded border border-[var(--success)] text-[var(--success)] bg-[var(--background)] hover:opacity-90">🗺 Atlas</a>
+        </div>
+        <div class="space-y-3 flex-1">
+          ${m.repos.map(repo => {
+            const visible = repo.nodes.filter(n => runtime.treeFilter === 'all' || ((n.pendingQ || 0) + (n.pendingK || 0) + (n.pins || 0) + (n.shapes || 0)) > 0);
+            return `
+              <div class="space-y-1">
+                <div class="text-xs font-mono font-bold text-[var(--muted-foreground)] px-1">📦 ${escapeHtml(repo.name)}</div>
+                ${visible.length ? visible.map(n => {
+                  const isHere = n.mapId === MAP_DATA.mapId;
+                  const pend = (n.pendingQ || 0) + (n.pendingK || 0) + (n.pins || 0) + (n.shapes || 0);
+                  const indent = n.quadrant === 'architecture' ? '' : 'ml-3 border-l border-[var(--border)] pl-2.5';
+                  const badge = pend
+                    ? `${n.pendingK ? `<span class="px-1 rounded bg-[var(--error)] text-white font-bold">${n.pendingK}!</span>` : ''}${n.pendingQ ? `<span class="px-1 rounded bg-[var(--warning)] text-[#0d1117] font-bold">${n.pendingQ}?</span>` : ''}${(n.pins || 0) + (n.shapes || 0) ? `<span class="text-[var(--primary)]">💬${(n.pins || 0) + (n.shapes || 0)}</span>` : ''}`
+                    : `<span class="text-[var(--success)] font-bold">✓</span>`;
+                  return `<button data-tree-jump="${escapeHtml(n.href)}" data-tree-pend="${pend > 0 ? '1' : '0'}" class="w-full text-left rounded-lg border px-2.5 py-1.5 text-xs font-mono transition clickable ${indent} ${isHere ? 'border-[var(--primary)] bg-[var(--secondary)] font-bold' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]'}">
+                    <div class="flex items-center justify-between gap-1.5">
+                      <span class="truncate">${QUAD_ICON[n.quadrant] || '🗺'} ${escapeHtml(n.label)}${isHere ? ' ●' : ''}</span>
+                      <span class="flex items-center gap-1 shrink-0">${badge}</span>
+                    </div>
+                  </button>`;
+                }).join('') : '<div class="text-xs font-mono text-[var(--success)] px-2">✓ All clear</div>'}
+              </div>`;
+          }).join('')}
+        </div>`;
+      document.getElementById('tree-close').onclick = closeTreeDrawer;
+      document.getElementById('tf-all').onclick = () => { runtime.treeFilter = 'all'; renderTreeDrawer(); };
+      document.getElementById('tf-pend').onclick = () => { runtime.treeFilter = 'pending'; renderTreeDrawer(); };
+      el.querySelectorAll('[data-tree-jump]').forEach(btn => {
+        btn.onclick = (e) => {
+          const href = btn.dataset.treeJump;
+          if (!href || href === '#') { closeTreeDrawer(); return; }
+          const extra = btn.dataset.treePend === '1' ? 'focus=next-pending' : '';
+          navigateToLinkedMap(href, e.metaKey || e.ctrlKey, extra);
+        };
+      });
     }
 
     async function initLiveGitSyncIfAvailable() {
@@ -1240,6 +1371,7 @@
             closePopover();
             trackEvent('step_click', MAP_DATA.episodes[idx].id);
             renderAll(true);
+    updateTreeButtonBadge();
     initLiveGitSyncIfAvailable();
     if (INITIAL_FOCUS === 'next-pending') {
       setTimeout(() => {
@@ -2213,6 +2345,7 @@
       closePopover();
       trackEvent(targetId ? 'zoom_in' : 'zoom_out', targetId || 'root');
       renderAll(true);
+    updateTreeButtonBadge();
     initLiveGitSyncIfAvailable();
     if (INITIAL_FOCUS === 'next-pending') {
       setTimeout(() => {
@@ -2252,6 +2385,11 @@
       document.getElementById('lab-canvas').innerHTML = buildMiniLabSVG(MAP_DATA.episodes[persisted.epIdx]);
     });
     document.getElementById('btn-overall-feedback').addEventListener('click', () => openModal('feedback'));
+    document.getElementById('btn-tree-drawer').addEventListener('click', () => {
+      if (document.getElementById('tree-drawer').classList.contains('hidden')) openTreeDrawer();
+      else closeTreeDrawer();
+    });
+    document.getElementById('tree-backdrop').addEventListener('click', closeTreeDrawer);
     document.getElementById('tool-explore').addEventListener('click', () => { runtime.toolMode = 'explore'; updateHud(); });
     document.getElementById('tool-sketch').addEventListener('click', () => { runtime.toolMode = 'sketch'; closePopover(); updateHud(); });
     document.getElementById('btn-exit-sketch').addEventListener('click', () => { runtime.toolMode = 'explore'; updateHud(); });
@@ -2348,15 +2486,21 @@
     document.addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       if (e.key === 'Escape') {
-        if (!document.getElementById('modal-overlay').classList.contains('hidden')) closeModal();
+        if (!document.getElementById('tree-drawer').classList.contains('hidden')) closeTreeDrawer();
+        else if (!document.getElementById('modal-overlay').classList.contains('hidden')) closeModal();
         else if (!document.getElementById('popover').classList.contains('hidden')) closePopover();
         else if (persisted.zoomId) zoomTo(MAP_DATA.views[persisted.zoomId]?.parent || null, 'out');
+      }
+      if (e.key === 't' || e.key === 'T') {
+        if (document.getElementById('tree-drawer').classList.contains('hidden')) openTreeDrawer();
+        else closeTreeDrawer();
       }
       if (!persisted.zoomId && e.key === 'ArrowRight' && persisted.epIdx < MAP_DATA.episodes.length - 1) { persisted.epIdx++; renderAll(true); }
       if (!persisted.zoomId && e.key === 'ArrowLeft' && persisted.epIdx > 0) { persisted.epIdx--; renderAll(true); }
     });
 
     renderAll(true);
+    updateTreeButtonBadge();
     initLiveGitSyncIfAvailable();
     if (INITIAL_FOCUS === 'next-pending') {
       setTimeout(() => {

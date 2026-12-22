@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Zero-dependency Local Alignment Map Server (`just maps`).
+"""Zero-dependency Local Alignment Map Server & Visual Workspace Atlas (`just maps`).
 
 Unlocks Option A + D Hybrid workflow for Chrome, Safari, Antigravity, and dsh:
   - Serves workspace HTML maps over `http://127.0.0.1:<port>/` (loopback only).
   - Auto-saves every decision, keystone, like, pin, shape, and telemetry event
     directly into Git-tracked `docs/alignment/<mapId>.state.json` (zero copy-paste!).
-  - Stamps reviewer identity automatically from `git config user.name`.
-  - Computes live Cross-Map Pending Roll-Ups (`/api/tree-status`) across linked
-    parent/child mental models.
-  - Aggregates and saves unified Multi-Map Exports (`/api/export-all`) directly
-    to `docs/alignment/aggregated-feedback.md`.
+  - Computes live Workspace Dependency Tree (`/api/workspace-tree`) + Cross-Map
+    Pending Roll-Up (`/api/tree-status`) powering both the collapsible `☰ Tree`
+    drawer inside every map AND the Visual Workspace Atlas at `/`.
+  - Aggregates and saves unified Multi-Map Exports (`/api/export-all` &
+    `/api/export-workspace`) directly into `docs/alignment/`.
 
 Zero third-party dependencies (Python 3 stdlib only).
 """
@@ -17,6 +17,7 @@ Zero third-party dependencies (Python 3 stdlib only).
 from __future__ import annotations
 
 import argparse
+import html as html_lib
 import json
 import mimetypes
 import posixpath
@@ -34,26 +35,13 @@ PAYLOAD_RE = re.compile(r"const INJECTED_PAYLOAD = (\{.*?\});\s*\n", re.DOTALL)
 
 
 def get_git_reviewer(root: Path) -> str:
-    try:
-        name = subprocess.check_output(
-            ["git", "-C", str(root), "config", "user.name"],
-            stderr=subprocess.DEVNULL,
-            text=True,
-        ).strip()
-        if name:
-            return name
-    except Exception:  # noqa: BLE001
-        pass
-    try:
-        name = subprocess.check_output(
-            ["git", "config", "--global", "user.name"],
-            stderr=subprocess.DEVNULL,
-            text=True,
-        ).strip()
-        if name:
-            return name
-    except Exception:  # noqa: BLE001
-        pass
+    for cmd in (["git", "-C", str(root), "config", "user.name"], ["git", "config", "--global", "user.name"]):
+        try:
+            name = subprocess.check_output(cmd, stderr=subprocess.DEVNULL, text=True).strip()
+            if name:
+                return name
+        except Exception:  # noqa: BLE001
+            pass
     return "Human Reviewer"
 
 
@@ -85,6 +73,20 @@ def alignment_state_path(repo_root: Path, map_id: str) -> Path:
     return repo_root / "docs" / "alignment" / f"{safe_id}.state.json"
 
 
+def classify_quadrant(rel_path: str, map_id: str) -> str:
+    p = rel_path.lower()
+    mid = map_id.lower()
+    if "harness-xray" in p or "xray" in mid:
+        return "xray"
+    if "reviews/" in p or ".review." in p or "review" in mid:
+        return "review"
+    if "specs/" in p or "spec" in mid:
+        return "spec"
+    if "research/" in p or "investigat" in mid:
+        return "investigation"
+    return "architecture"
+
+
 def extract_map_data_from_html(html_path: Path) -> dict | None:
     if not html_path.exists() or html_path.suffix.lower() != ".html":
         return None
@@ -114,10 +116,15 @@ def collect_linked_hrefs(map_data: dict) -> list[tuple[str, str]]:
             if href and href not in seen:
                 seen.add(href)
                 out.append((card.get("title") or href, href))
+    for h in (map_data.get("history") or {}).values():
+        href = (h.get("diffHref") or "").split("?")[0].strip()
+        if href and href not in seen:
+            seen.add(href)
+            out.append((h.get("title") or href, href))
     return out
 
 
-def summarize_map_node(html_path: Path, serve_root: Path, is_current: bool) -> tuple[dict, dict, dict] | None:
+def summarize_map_node(html_path: Path, serve_root: Path, is_current: bool, relative_to_dir: Path | None = None) -> tuple[dict, dict, dict] | None:
     map_data = extract_map_data_from_html(html_path)
     if not map_data:
         return None
@@ -147,15 +154,28 @@ def summarize_map_node(html_path: Path, serve_root: Path, is_current: bool) -> t
     pending_q_ids = [qid for qid in questions if qid not in valid_dec]
     pending_k_ids = [kid for kid in keystones if kid not in valid_k]
 
-    url_href = "/" + html_path.resolve().relative_to(serve_root.resolve()).as_posix()
-    sketches_count = sum(len(v) for v in (state.get("sketchesByView") or {}).values())
+    rev_key = f"{int(map_data.get('round') or 1)}:{map_data.get('revision') or ''}"
+    same_rev = (state.get("activeRevKey") or f"{state.get('round', 1)}:") == rev_key
+    active_pins = len(state.get("comments") or []) if same_rev else 0
+    active_shapes = sum(len(v) for v in (state.get("sketchesByView") or {}).values()) if same_rev else 0
+
+    rel_from_serve = html_path.resolve().relative_to(serve_root.resolve()).as_posix()
+    if relative_to_dir is not None:
+        from_parts = relative_to_dir.resolve().parts
+        tgt_parts = html_path.resolve().parts
+        common = sum(1 for a, b in zip(from_parts, tgt_parts) if a == b)
+        url_href = "/".join([".."] * (len(from_parts) - common) + list(tgt_parts[common:]))
+    else:
+        url_href = "/" + rel_from_serve
 
     area = {
         "mapId": map_id,
         "label": map_data.get("rootLabel") or map_data.get("title") or html_path.stem,
         "title": map_data.get("title") or html_path.stem,
+        "quadrant": classify_quadrant(rel_from_serve, map_id),
         "href": url_href,
         "repo": repo_root.name,
+        "round": int(map_data.get("round") or 1),
         "isCurrent": is_current,
         "totalQ": len(questions),
         "pendingQ": len(pending_q_ids),
@@ -165,8 +185,8 @@ def summarize_map_node(html_path: Path, serve_root: Path, is_current: bool) -> t
         "nextK": pending_k_ids[0] if pending_k_ids else None,
         "historyCount": len(history),
         "likes": len(state.get("likes") or {}),
-        "pins": len(state.get("comments") or []),
-        "shapes": sketches_count,
+        "pins": active_pins,
+        "shapes": active_shapes,
         "stateSaved": st_path.exists(),
     }
     return area, map_data, state
@@ -177,7 +197,7 @@ def walk_map_tree(start_html: Path, serve_root: Path) -> list[tuple[dict, dict, 
     queue: list[tuple[Path, bool]] = [(start_html.resolve(), True)]
     results: list[tuple[dict, dict, dict, Path]] = []
 
-    while queue and len(results) < 25:
+    while queue and len(results) < 30:
         cur_path, is_cur = queue.pop(0)
         if cur_path in visited:
             continue
@@ -201,6 +221,65 @@ def walk_map_tree(start_html: Path, serve_root: Path) -> list[tuple[dict, dict, 
     return results
 
 
+def scan_workspace_tree(serve_root: Path, relative_to_dir: Path | None = None) -> dict:
+    serve_res = serve_root.resolve()
+    skip = {".agents", ".git", "node_modules", "target", "__pycache__"}
+    html_files = sorted(
+        p for p in serve_res.rglob("*.html")
+        if p.name != "index.html"
+        and "docs/" in p.relative_to(serve_res).as_posix()
+        and not any(part in skip for part in p.relative_to(serve_res).parts)
+    )
+
+    nodes_by_path: dict[Path, tuple[dict, dict, dict]] = {}
+    for hp in html_files:
+        info = summarize_map_node(hp, serve_res, False, relative_to_dir=relative_to_dir)
+        if info:
+            nodes_by_path[hp.resolve()] = info
+
+    edges: list[dict] = []
+    seen_edges: set[tuple[str, str]] = set()
+    for hp, (area, mdata, _) in nodes_by_path.items():
+        for _, href in collect_linked_hrefs(mdata):
+            tgt = (hp.parent / href).resolve()
+            if tgt in nodes_by_path:
+                tgt_area = nodes_by_path[tgt][0]
+                key = (area["href"], tgt_area["href"])
+                if key not in seen_edges and key[0] != key[1]:
+                    seen_edges.add(key)
+                    edges.append({"from": key[0], "to": key[1], "fromId": area["mapId"], "toId": tgt_area["mapId"]})
+
+    quad_rank = {"architecture": 0, "spec": 1, "investigation": 2, "review": 3, "xray": 4}
+    all_nodes = sorted(
+        (v[0] for v in nodes_by_path.values()),
+        key=lambda n: (n["repo"], quad_rank.get(n["quadrant"], 9), n["label"]),
+    )
+
+    repos: dict[str, list[dict]] = {}
+    for n in all_nodes:
+        repos.setdefault(n["repo"], []).append(n)
+
+    totals = {
+        "maps": len(all_nodes),
+        "mapsClear": sum(1 for n in all_nodes if (n["pendingQ"] + n["pendingK"] + n["pins"] + n["shapes"]) == 0),
+        "pendingQ": sum(n["pendingQ"] for n in all_nodes),
+        "pendingK": sum(n["pendingK"] for n in all_nodes),
+        "openFeedback": sum(n["pins"] + n["shapes"] for n in all_nodes),
+        "historyCount": sum(n["historyCount"] for n in all_nodes),
+    }
+
+    return {
+        "ok": True,
+        "reviewer": get_git_reviewer(serve_res),
+        "root": str(serve_res),
+        "totals": totals,
+        "repos": [{"name": k, "nodes": v} for k, v in repos.items()],
+        "nodes": all_nodes,
+        "edges": edges,
+        "_raw": [(v[0], v[1], v[2], hp) for hp, v in nodes_by_path.items()],
+    }
+
+
 def build_aggregated_markdown(nodes: list[tuple[dict, dict, dict, Path]], reviewer: str) -> str:
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     lines = [
@@ -211,12 +290,12 @@ def build_aggregated_markdown(nodes: list[tuple[dict, dict, dict, Path]], review
         f"- **Maps Covered:** {len(nodes)}",
         "",
         "## Cross-Map Pending Summary",
-        "| Area / Map | Pending `?` | Pending `!` | History (`H`) | Likes | Pins | Shapes |",
-        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Repo | Area / Map | Pending `?` | Pending `!` | History (`H`) | Likes | Pins | Shapes |",
+        "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for area, _, _, _ in nodes:
         lines.append(
-            f"| {area['label']} | {area['pendingQ']}/{area['totalQ']} | "
+            f"| {area['repo']} | {area['label']} | {area['pendingQ']}/{area['totalQ']} | "
             f"{area['pendingK']}/{area['totalK']} | {area['historyCount']} | "
             f"{area['likes']} | {area['pins']} | {area['shapes']} |"
         )
@@ -289,13 +368,220 @@ def build_aggregated_markdown(nodes: list[tuple[dict, dict, dict, Path]], review
     return "\n".join(lines).strip() + "\n"
 
 
+def render_atlas_html(tree_payload: dict, live_mode: bool = True) -> str:
+    clean_data = {k: v for k, v in tree_payload.items() if k != "_raw"}
+    clean_data["liveMode"] = live_mode
+    serialized = json.dumps(clean_data, ensure_ascii=False).replace("</", "<\\/")
+    title = html_lib.escape(f"Alignment Atlas — {Path(tree_payload['root']).name}")
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{title}</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * {{ box-sizing: border-box; }}
+    .hidden {{ display: none !important; }}
+    html[data-theme="dark"] {{
+      --background: #0d1117; --card: #161b22; --border: #30363d;
+      --foreground: #e6edf3; --muted-foreground: #8b949e;
+      --primary: #58a6ff; --primary-foreground: #0d1117;
+      --secondary: #21262d; --success: #3fb950; --warning: #d29922; --error: #f85149; --chart-2: #22d3ee; --chart-3: #a371f7;
+    }}
+    html[data-theme="light"] {{
+      --background: #f6f8fa; --card: #ffffff; --border: #d0d7de;
+      --foreground: #1f2328; --muted-foreground: #59636e;
+      --primary: #0969da; --primary-foreground: #ffffff;
+      --secondary: #eaeef2; --success: #1a7f37; --warning: #9a6700; --error: #cf222e; --chart-2: #0891b2; --chart-3: #7c3aed;
+    }}
+    body {{ background: var(--background); color: var(--foreground); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 18px; }}
+    .clickable {{ cursor: pointer; }}
+    .atlas-edge {{ fill: none; stroke: var(--primary); stroke-width: 1.8; stroke-dasharray: 5 4; opacity: 0.55; }}
+    .atlas-node:hover rect {{ stroke-width: 2.5; filter: drop-shadow(0 0 6px var(--primary)); }}
+  </style>
+</head>
+<body>
+  <div class="max-w-[1160px] mx-auto space-y-4">
+    <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div>
+        <div class="text-xs font-mono uppercase tracking-wider text-[var(--primary)]">Feynman Alignment Atlas · {"● Git Live Sync" if live_mode else "Static Offline Snapshot"}</div>
+        <h1 class="text-lg font-bold mt-0.5">Workspace Mental Model Tree &amp; Dependency Graph</h1>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <button id="btn-theme" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] clickable">☀ Light</button>
+        <div class="flex bg-[var(--card)] border border-[var(--border)] rounded-lg p-0.5">
+          <button id="f-all" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-bold clickable">All Maps</button>
+          <button id="f-pend" class="px-2.5 py-1 rounded-md text-[var(--muted-foreground)] clickable">Pending Only</button>
+        </div>
+        <button id="btn-export-ws" class="{"hidden" if not live_mode else ""} px-3 py-1.5 rounded-lg border border-[var(--success)] text-[var(--success)] bg-[var(--card)] font-bold clickable">📦 Export Workspace → Git</button>
+      </div>
+    </header>
+
+    <section id="summary-strip" class="grid grid-cols-2 md:grid-cols-5 gap-2.5 text-xs font-mono"></section>
+
+    <section class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-2">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold font-mono text-[var(--primary)]">Dependency Graph (Click any node to open map)</h2>
+        <span class="text-xs font-mono text-[var(--muted-foreground)]">🏛 Architecture · 📐 Spec · 🔀 Review · 🔬 X-Ray</span>
+      </div>
+      <div id="graph-host" class="w-full overflow-x-auto"></div>
+    </section>
+
+    <section id="tree-host" class="grid grid-cols-1 md:grid-cols-2 gap-4"></section>
+  </div>
+
+  <script>
+    const ATLAS = {serialized};
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.theme = prefersDark ? 'dark' : 'light';
+    const tBtn = document.getElementById('btn-theme');
+    tBtn.textContent = prefersDark ? '☀ Light' : '☾ Dark';
+    tBtn.onclick = () => {{
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      tBtn.textContent = next === 'dark' ? '☀ Light' : '☾ Dark';
+    }};
+
+    const Q_ICON = {{ architecture: '🏛', spec: '📐', review: '🔀', xray: '🔬', investigation: '🔎' }};
+    const Q_COL = {{ architecture: 'var(--primary)', spec: 'var(--chart-2)', review: 'var(--warning)', xray: 'var(--success)', investigation: 'var(--chart-3)' }};
+    let filterMode = 'all';
+
+    function esc(s) {{ return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }}
+
+    function renderSummary() {{
+      const t = ATLAS.totals;
+      const cards = [
+        ['Maps Cleared', `${{t.mapsClear}} / ${{t.maps}}`, t.mapsClear === t.maps ? 'var(--success)' : 'var(--primary)'],
+        ['Open Decisions (?)', String(t.pendingQ), t.pendingQ ? 'var(--warning)' : 'var(--success)'],
+        ['Pending Keystones (!)', String(t.pendingK), t.pendingK ? 'var(--error)' : 'var(--success)'],
+        ['Open Pins / Shapes', String(t.openFeedback), t.openFeedback ? 'var(--warning)' : 'var(--success)'],
+        ['Decision History (H)', String(t.historyCount), 'var(--chart-2)']
+      ];
+      document.getElementById('summary-strip').innerHTML = cards.map(([lbl, val, col]) => `
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3">
+          <div class="text-[var(--muted-foreground)]">${{lbl}}</div>
+          <div class="text-lg font-bold mt-0.5" style="color:${{col}}">${{val}}</div>
+        </div>`).join('');
+    }}
+
+    function renderGraph() {{
+      const repos = ATLAS.repos || [];
+      const rowH = 110;
+      const svgW = 1080;
+      const svgH = Math.max(150, repos.length * rowH + 34);
+      const posByHref = {{}};
+      let rowsHtml = '';
+      let nodesHtml = '';
+
+      repos.forEach((repo, rIdx) => {{
+        const y = 20 + rIdx * rowH;
+        rowsHtml += `<rect x="8" y="${{y}}" width="${{svgW - 16}}" height="${{rowH - 14}}" rx="12" fill="rgba(88,166,255,0.04)" stroke="var(--border)" />`;
+        rowsHtml += `<text x="22" y="${{y + 22}}" font-size="12" font-weight="700" font-family="monospace" fill="var(--primary)">📦 ${{esc(repo.name)}}</text>`;
+        const nCount = repo.nodes.length || 1;
+        const boxW = Math.min(220, Math.floor((svgW - 60 - (nCount - 1) * 24) / nCount));
+        repo.nodes.forEach((n, i) => {{
+          const nx = 24 + i * (boxW + 24);
+          const ny = y + 32;
+          posByHref[n.href] = {{ cx: nx + boxW / 2, cy: ny + 26, top: ny, bottom: ny + 52 }};
+          const pend = n.pendingQ + n.pendingK + n.pins + n.shapes;
+          const col = pend ? 'var(--warning)' : (Q_COL[n.quadrant] || 'var(--success)');
+          const statusTxt = pend ? `${{n.pendingK ? n.pendingK + '! ' : ''}}${{n.pendingQ ? n.pendingQ + '? ' : ''}}${{(n.pins + n.shapes) ? '💬' + (n.pins + n.shapes) : ''}}`.trim() : '✓ Aligned';
+          const jumpUrl = pend ? `${{n.href}}?focus=next-pending` : n.href;
+          nodesHtml += `<a href="${{esc(jumpUrl)}}"><g class="atlas-node clickable">
+            <rect x="${{nx}}" y="${{ny}}" width="${{boxW}}" height="52" rx="10" fill="var(--background)" stroke="${{col}}" stroke-width="1.6" />
+            <text x="${{nx + 10}}" y="${{ny + 21}}" font-size="12" font-weight="700" fill="var(--foreground)">${{Q_ICON[n.quadrant] || '🗺'}} ${{esc(n.label.slice(0, 22))}}</text>
+            <text x="${{nx + 10}}" y="${{ny + 39}}" font-size="11" font-family="monospace" fill="${{pend ? 'var(--warning)' : 'var(--success)'}}">${{esc(statusTxt)}}${{n.historyCount ? ` · ${{n.historyCount}}H` : ''}}</text>
+          </g></a>`;
+        }});
+      }});
+
+      let edgesHtml = '';
+      (ATLAS.edges || []).forEach(e => {{
+        const a = posByHref[e.from], b = posByHref[e.to];
+        if (!a || !b) return;
+        const midY = (a.cy + b.cy) / 2 + (a.cy === b.cy ? -34 : 0);
+        edgesHtml += `<path class="atlas-edge" d="M ${{a.cx}} ${{a.cy}} Q ${{(a.cx + b.cx) / 2}} ${{midY}}, ${{b.cx}} ${{b.cy}}" />`;
+      }});
+
+      document.getElementById('graph-host').innerHTML = `<svg viewBox="0 0 ${{svgW}} ${{svgH}}" class="w-full h-auto block">${{rowsHtml}}${{edgesHtml}}${{nodesHtml}}</svg>`;
+    }}
+
+    function renderTree() {{
+      const host = document.getElementById('tree-host');
+      host.innerHTML = (ATLAS.repos || []).map(repo => {{
+        const list = repo.nodes.filter(n => filterMode === 'all' || (n.pendingQ + n.pendingK + n.pins + n.shapes) > 0);
+        const repoPend = repo.nodes.reduce((a, n) => a + n.pendingQ + n.pendingK + n.pins + n.shapes, 0);
+        return `
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-2.5">
+            <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
+              <h3 class="text-sm font-bold font-mono">📦 ${{esc(repo.name)}}</h3>
+              <span class="text-xs font-mono px-2 py-0.5 rounded border" style="border-color:${{repoPend ? 'var(--warning)' : 'var(--success)'}}; color:${{repoPend ? 'var(--warning)' : 'var(--success)'}}">${{repoPend ? `${{repoPend}} pending` : '✓ 100% Aligned'}}</span>
+            </div>
+            <div class="space-y-1.5">
+              ${{list.length ? list.map(n => {{
+                const pend = n.pendingQ + n.pendingK + n.pins + n.shapes;
+                const indent = n.quadrant === 'architecture' ? '' : 'ml-4 border-l-2 border-[var(--border)] pl-3';
+                const href = pend ? `${{n.href}}?focus=next-pending` : n.href;
+                return `<a href="${{esc(href)}}" class="block rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 hover:border-[var(--primary)] transition ${{indent}}">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="text-sm font-semibold truncate">${{Q_ICON[n.quadrant] || '🗺'}} ${{esc(n.label)}}</div>
+                    <div class="flex items-center gap-1.5 text-xs font-mono shrink-0">
+                      ${{n.historyCount ? `<span class="px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--chart-2)]">${{n.historyCount}}H</span>` : ''}}
+                      ${{n.pendingK ? `<span class="px-1.5 py-0.5 rounded bg-[var(--error)] text-white font-bold">${{n.pendingK}}!</span>` : ''}}
+                      ${{n.pendingQ ? `<span class="px-1.5 py-0.5 rounded bg-[var(--warning)] text-[#0d1117] font-bold">${{n.pendingQ}}?</span>` : ''}}
+                      ${{(n.pins + n.shapes) ? `<span class="px-1.5 py-0.5 rounded border border-[var(--primary)] text-[var(--primary)]">💬 ${{n.pins + n.shapes}}</span>` : ''}}
+                      ${{!pend ? `<span class="text-[var(--success)] font-bold">✓</span>` : ''}}
+                    </div>
+                  </div>
+                  <div class="text-xs font-mono text-[var(--muted-foreground)] mt-0.5">${{esc(n.quadrant)}} · round ${{n.round}} · ${{esc(n.href)}}</div>
+                </a>`;
+              }}).join('') : '<div class="text-xs font-mono text-[var(--success)] py-2">✓ No pending items in this repo!</div>'}}
+            </div>
+          </div>`;
+      }}).join('');
+    }}
+
+    document.getElementById('f-all').onclick = () => {{
+      filterMode = 'all';
+      document.getElementById('f-all').className = 'px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-bold clickable';
+      document.getElementById('f-pend').className = 'px-2.5 py-1 rounded-md text-[var(--muted-foreground)] clickable';
+      renderTree();
+    }};
+    document.getElementById('f-pend').onclick = () => {{
+      filterMode = 'pending';
+      document.getElementById('f-pend').className = 'px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-bold clickable';
+      document.getElementById('f-all').className = 'px-2.5 py-1 rounded-md text-[var(--muted-foreground)] clickable';
+      renderTree();
+    }};
+
+    const expBtn = document.getElementById('btn-export-ws');
+    if (expBtn && ATLAS.liveMode) {{
+      expBtn.onclick = async () => {{
+        expBtn.textContent = 'Exporting...';
+        try {{
+          const res = await fetch('/api/export-workspace', {{ method: 'POST' }});
+          const data = await res.json();
+          if (data && data.ok) expBtn.textContent = `✓ Saved ${{data.mapsCount}} maps -> ${{data.savedPath}}`;
+        }} catch {{ expBtn.textContent = 'Export failed'; }}
+      }};
+    }}
+
+    renderSummary();
+    renderGraph();
+    renderTree();
+  </script>
+</body>
+</html>"""
+
+
 def make_handler(serve_root: Path):
     serve_root = serve_root.resolve()
     reviewer = get_git_reviewer(serve_root)
 
     class MapHandler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args) -> None:  # noqa: A002
-            pass  # Quiet server logs unless explicit errors
+            pass
 
         def _send_json(self, data: dict, status: int = 200) -> None:
             raw = json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8")
@@ -310,6 +596,11 @@ def make_handler(serve_root: Path):
             parsed = urlparse(self.path)
             if parsed.path == "/api/info":
                 self._send_json({"ok": True, "server": "feynman-map-server", "reviewer": reviewer, "root": str(serve_root)})
+                return
+
+            if parsed.path == "/api/workspace-tree":
+                tree = scan_workspace_tree(serve_root)
+                self._send_json({k: v for k, v in tree.items() if k != "_raw"})
                 return
 
             if parsed.path == "/api/state":
@@ -344,23 +635,14 @@ def make_handler(serve_root: Path):
                 self._send_json({"ok": True, "reviewer": reviewer, "areas": [n[0] for n in nodes]})
                 return
 
-            # Static file serving (directory listing index or HTML/asset)
             req_path = parsed.path
             if req_path in {"", "/"}:
-                html_files = sorted(
-                    p.relative_to(serve_root).as_posix()
-                    for p in serve_root.rglob("*.html")
-                    if "docs/" in p.relative_to(serve_root).as_posix() and ".agents/" not in p.relative_to(serve_root).as_posix()
-                )
-                items = "".join(f'<li><a href="/{h}" style="color:#58a6ff;font-family:monospace;">/{h}</a></li>' for h in html_files)
-                page = (
-                    "<!doctype html><html><body style='background:#0d1117;color:#e6edf3;font-family:sans-serif;padding:24px;'>"
-                    f"<h2>Feynman Alignment Server (Git Live Sync · Reviewer: {reviewer})</h2>"
-                    f"<ul style='line-height:2'>{items or '<li>No docs/*.html maps found yet.</li>'}</ul></body></html>"
-                ).encode("utf-8")
+                tree = scan_workspace_tree(serve_root)
+                page = render_atlas_html(tree, live_mode=True).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(page)))
+                self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 self.wfile.write(page)
                 return
@@ -428,13 +710,30 @@ def make_handler(serve_root: Path):
                 })
                 return
 
+            if parsed.path == "/api/export-workspace":
+                tree = scan_workspace_tree(serve_root)
+                nodes = tree["_raw"]
+                md = build_aggregated_markdown(nodes, reviewer)
+                first_repo = find_repo_root_for_file(nodes[0][3], serve_root) if nodes else serve_root
+                out_md = first_repo / "docs" / "alignment" / "workspace-aggregated-feedback.md"
+                out_md.parent.mkdir(parents=True, exist_ok=True)
+                out_md.write_text(md, encoding="utf-8")
+                self._send_json({
+                    "ok": True,
+                    "reviewer": reviewer,
+                    "savedPath": str(out_md.relative_to(serve_root)),
+                    "mapsCount": len(nodes),
+                    "markdown": md,
+                })
+                return
+
             self._send_json({"ok": False, "error": "unknown endpoint"}, 404)
 
     return MapHandler
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Serve Feynman Alignment Maps with live Git JSON auto-save & cross-map roll-up.")
+    parser = argparse.ArgumentParser(description="Serve Feynman Alignment Maps with Visual Atlas, live Git auto-save & cross-map roll-up.")
     parser.add_argument("--root", type=Path, default=Path("."), help="Workspace root directory to serve.")
     parser.add_argument("--port", type=int, default=4173, help="Loopback port (default: 4173).")
     parser.add_argument("--open", dest="open_path", default=None, help="Optional relative HTML path to open in browser.")
@@ -445,7 +744,7 @@ def main(argv: list[str] | None = None) -> int:
     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler)
     actual_port = server.server_address[1]
     base_url = f"http://127.0.0.1:{actual_port}"
-    print(f"✓ Feynman Map Server running at {base_url}/ (root={root}, Git Live Sync active)", flush=True)
+    print(f"✓ Feynman Map Server running at {base_url}/ (root={root}, Visual Atlas + Git Live Sync active)", flush=True)
     if args.open_path:
         url = f"{base_url}/{args.open_path.lstrip('/')}"
         print(f"  Opening {url}", flush=True)

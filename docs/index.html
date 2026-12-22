@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alignment Atlas — compound-workflow</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    .hidden { display: none !important; }
+    html[data-theme="dark"] {
+      --background: #0d1117; --card: #161b22; --border: #30363d;
+      --foreground: #e6edf3; --muted-foreground: #8b949e;
+      --primary: #58a6ff; --primary-foreground: #0d1117;
+      --secondary: #21262d; --success: #3fb950; --warning: #d29922; --error: #f85149; --chart-2: #22d3ee; --chart-3: #a371f7;
+    }
+    html[data-theme="light"] {
+      --background: #f6f8fa; --card: #ffffff; --border: #d0d7de;
+      --foreground: #1f2328; --muted-foreground: #59636e;
+      --primary: #0969da; --primary-foreground: #ffffff;
+      --secondary: #eaeef2; --success: #1a7f37; --warning: #9a6700; --error: #cf222e; --chart-2: #0891b2; --chart-3: #7c3aed;
+    }
+    body { background: var(--background); color: var(--foreground); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 18px; }
+    .clickable { cursor: pointer; }
+    .atlas-edge { fill: none; stroke: var(--primary); stroke-width: 1.8; stroke-dasharray: 5 4; opacity: 0.55; }
+    .atlas-node:hover rect { stroke-width: 2.5; filter: drop-shadow(0 0 6px var(--primary)); }
+  </style>
+</head>
+<body>
+  <div class="max-w-[1160px] mx-auto space-y-4">
+    <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div>
+        <div class="text-xs font-mono uppercase tracking-wider text-[var(--primary)]">Feynman Alignment Atlas · Static Offline Snapshot</div>
+        <h1 class="text-lg font-bold mt-0.5">Workspace Mental Model Tree &amp; Dependency Graph</h1>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <button id="btn-theme" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] clickable">☀ Light</button>
+        <div class="flex bg-[var(--card)] border border-[var(--border)] rounded-lg p-0.5">
+          <button id="f-all" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-bold clickable">All Maps</button>
+          <button id="f-pend" class="px-2.5 py-1 rounded-md text-[var(--muted-foreground)] clickable">Pending Only</button>
+        </div>
+        <button id="btn-export-ws" class="hidden px-3 py-1.5 rounded-lg border border-[var(--success)] text-[var(--success)] bg-[var(--card)] font-bold clickable">📦 Export Workspace → Git</button>
+      </div>
+    </header>
+
+    <section id="summary-strip" class="grid grid-cols-2 md:grid-cols-5 gap-2.5 text-xs font-mono"></section>
+
+    <section class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-2">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold font-mono text-[var(--primary)]">Dependency Graph (Click any node to open map)</h2>
+        <span class="text-xs font-mono text-[var(--muted-foreground)]">🏛 Architecture · 📐 Spec · 🔀 Review · 🔬 X-Ray</span>
+      </div>
+      <div id="graph-host" class="w-full overflow-x-auto"></div>
+    </section>
+
+    <section id="tree-host" class="grid grid-cols-1 md:grid-cols-2 gap-4"></section>
+  </div>
+
+  <script>
+    const ATLAS = {"ok": true, "reviewer": "Maintainer", "root": "~/work/compound-workflow", "totals": {"maps": 7, "mapsClear": 6, "pendingQ": 1, "pendingK": 1, "openFeedback": 0, "historyCount": 3}, "repos": [{"name": "compound-core", "nodes": [{"mapId": "compound-core-architecture", "label": "compound-core Architecture", "title": "compound-core — System Architecture & Commodity Flow", "quadrant": "architecture", "href": "architecture.html", "repo": "compound-core", "round": 2, "isCurrent": false, "totalQ": 1, "pendingQ": 0, "nextQ": null, "totalK": 3, "pendingK": 0, "nextK": null, "historyCount": 3, "likes": 0, "pins": 0, "shapes": 0, "stateSaved": true}, {"mapId": "compound-core-review-v1-2-2-v1-3-0", "label": "Review v1.2.2..v1.3.0", "title": "compound-core v1.3.0 — Direct dsh & 3-Lane Handoff Review", "quadrant": "review", "href": "reviews/v1.3.0.review.html", "repo": "compound-core", "round": 1, "isCurrent": false, "totalQ": 1, "pendingQ": 0, "nextQ": null, "totalK": 1, "pendingK": 0, "nextK": null, "historyCount": 0, "likes": 0, "pins": 0, "shapes": 0, "stateSaved": true}, {"mapId": "harness-xray-compound-core", "label": "compound-core Harness", "title": "compound-core — Harness X-Ray", "quadrant": "xray", "href": "harness-xray.html", "repo": "compound-core", "round": 1, "isCurrent": false, "totalQ": 0, "pendingQ": 0, "nextQ": null, "totalK": 2, "pendingK": 0, "nextK": null, "historyCount": 0, "likes": 0, "pins": 0, "shapes": 0, "stateSaved": true}]}, {"name": "smoke-test-demo", "nodes": [{"mapId": "arch-smoke-test-demo", "label": "smoke-test-demo Architecture", "title": "smoke-test-demo — System Architecture", "quadrant": "architecture", "href": "../docs/architecture.html", "repo": "smoke-test-demo", "round": 1, "isCurrent": false, "totalQ": 0, "pendingQ": 0, "nextQ": null, "totalK": 1, "pendingK": 0, "nextK": null, "historyCount": 0, "likes": 0, "pins": 0, "shapes": 0, "stateSaved": true}, {"mapId": "smoke-test-001", "label": "Smoke Test Flow", "title": "Spec 001: Dual-Harness Smoke Validation", "quadrant": "spec", "href": "../docs/specs/001-smoke-test.map.html", "repo": "smoke-test-demo", "round": 2, "isCurrent": false, "totalQ": 1, "pendingQ": 0, "nextQ": null, "totalK": 1, "pendingK": 0, "nextK": null, "historyCount": 0, "likes": 0, "pins": 0, "shapes": 0, "stateSaved": true}, {"mapId": "smoke-test-demo-review-head-1-head", "label": "Review HEAD~1..HEAD", "title": "smoke-test-demo — Change Review (HEAD~1..HEAD)", "quadrant": "review", "href": "../docs/reviews/v1.3.0-sync.review.html", "repo": "smoke-test-demo", "round": 1, "isCurrent": false, "totalQ": 1, "pendingQ": 1, "nextQ": "q1", "totalK": 1, "pendingK": 1, "nextK": "k1", "historyCount": 0, "likes": 0, "pins": 0, "shapes": 0, "stateSaved": false}, {"mapId": "harness-xray-smoke-test-demo", "label": "smoke-test-demo Harness", "title": "smoke-test-demo — Harness X-Ray", "quadrant": "xray", "href": "../docs/harness-xray.html", "repo": "smoke-test-demo", "round": 1, "isCurrent": false, "totalQ": 0, "pendingQ": 0, "nextQ": null, "totalK": 2, "pendingK": 0, "nextK": null, "historyCount": 0, "likes": 0, "pins": 0, "shapes": 0, "stateSaved": true}]}], "nodes": [{"mapId": "compound-core-architecture", "label": "compound-core Architecture", "title": "compound-core — System Architecture & Commodity Flow", "quadrant": "architecture", "href": "architecture.html", "repo": "compound-core", "round": 2, "isCurrent": false, "totalQ": 1, "pendingQ": 0, "nextQ": null, "totalK": 3, "pendingK": 0, "nextK": null, "historyCount": 3, "likes": 0, "pins": 0, "shapes": 0, "stateSaved": true}, {"mapId": "compound-core-review-v1-2-2-v1-3-0", "label": "Review v1.2.2..v1.3.0", "title": "compound-core v1.3.0 — Direct dsh & 3-Lane Handoff Review", "quadrant": "review", "href": "reviews/v1.3.0.review.html", "repo": "compound-core", "round": 1, "isCurrent": false, "totalQ": 1, "pendingQ": 0, "nextQ": null, "totalK": 1, "pendingK": 0, "nextK": null, "historyCount": 0, "likes": 0, "pins": 0, "shapes": 0, "stateSaved": true}, {"mapId": "harness-xray-compound-core", "label": "compound-core Harness", "title": "compound-core — Harness X-Ray", "quadrant": "xray", "href": "harness-xray.html", "repo": "compound-core", "round": 1, "isCurrent": false, "totalQ": 0, "pendingQ": 0, "nextQ": null, "totalK": 2, "pendingK": 0, "nextK": null, "historyCount": 0, "likes": 0, "pins": 0, "shapes": 0, "stateSaved": true}, {"mapId": "arch-smoke-test-demo", "label": "smoke-test-demo Architecture", "title": "smoke-test-demo — System Architecture", "quadrant": "architecture", "href": "../docs/architecture.html", "repo": "smoke-test-demo", "round": 1, "isCurrent": false, "totalQ": 0, "pendingQ": 0, "nextQ": null, "totalK": 1, "pendingK": 0, "nextK": null, "historyCount": 0, "likes": 0, "pins": 0, "shapes": 0, "stateSaved": true}, {"mapId": "smoke-test-001", "label": "Smoke Test Flow", "title": "Spec 001: Dual-Harness Smoke Validation", "quadrant": "spec", "href": "../docs/specs/001-smoke-test.map.html", "repo": "smoke-test-demo", "round": 2, "isCurrent": false, "totalQ": 1, "pendingQ": 0, "nextQ": null, "totalK": 1, "pendingK": 0, "nextK": null, "historyCount": 0, "likes": 0, "pins": 0, "shapes": 0, "stateSaved": true}, {"mapId": "smoke-test-demo-review-head-1-head", "label": "Review HEAD~1..HEAD", "title": "smoke-test-demo — Change Review (HEAD~1..HEAD)", "quadrant": "review", "href": "../docs/reviews/v1.3.0-sync.review.html", "repo": "smoke-test-demo", "round": 1, "isCurrent": false, "totalQ": 1, "pendingQ": 1, "nextQ": "q1", "totalK": 1, "pendingK": 1, "nextK": "k1", "historyCount": 0, "likes": 0, "pins": 0, "shapes": 0, "stateSaved": false}, {"mapId": "harness-xray-smoke-test-demo", "label": "smoke-test-demo Harness", "title": "smoke-test-demo — Harness X-Ray", "quadrant": "xray", "href": "../docs/harness-xray.html", "repo": "smoke-test-demo", "round": 1, "isCurrent": false, "totalQ": 0, "pendingQ": 0, "nextQ": null, "totalK": 2, "pendingK": 0, "nextK": null, "historyCount": 0, "likes": 0, "pins": 0, "shapes": 0, "stateSaved": true}], "edges": [{"from": "architecture.html", "to": "harness-xray.html", "fromId": "compound-core-architecture", "toId": "harness-xray-compound-core"}, {"from": "architecture.html", "to": "reviews/v1.3.0.review.html", "fromId": "compound-core-architecture", "toId": "compound-core-review-v1-2-2-v1-3-0"}, {"from": "architecture.html", "to": "../docs/specs/001-smoke-test.map.html", "fromId": "compound-core-architecture", "toId": "smoke-test-001"}, {"from": "architecture.html", "to": "../docs/harness-xray.html", "fromId": "compound-core-architecture", "toId": "harness-xray-smoke-test-demo"}, {"from": "harness-xray.html", "to": "architecture.html", "fromId": "harness-xray-compound-core", "toId": "compound-core-architecture"}, {"from": "harness-xray.html", "to": "reviews/v1.3.0.review.html", "fromId": "harness-xray-compound-core", "toId": "compound-core-review-v1-2-2-v1-3-0"}, {"from": "reviews/v1.3.0.review.html", "to": "architecture.html", "fromId": "compound-core-review-v1-2-2-v1-3-0", "toId": "compound-core-architecture"}, {"from": "reviews/v1.3.0.review.html", "to": "harness-xray.html", "fromId": "compound-core-review-v1-2-2-v1-3-0", "toId": "harness-xray-compound-core"}, {"from": "../docs/architecture.html", "to": "../docs/harness-xray.html", "fromId": "arch-smoke-test-demo", "toId": "harness-xray-smoke-test-demo"}, {"from": "../docs/architecture.html", "to": "../docs/specs/001-smoke-test.map.html", "fromId": "arch-smoke-test-demo", "toId": "smoke-test-001"}, {"from": "../docs/architecture.html", "to": "../docs/reviews/v1.3.0-sync.review.html", "fromId": "arch-smoke-test-demo", "toId": "smoke-test-demo-review-head-1-head"}, {"from": "../docs/harness-xray.html", "to": "../docs/architecture.html", "fromId": "harness-xray-smoke-test-demo", "toId": "arch-smoke-test-demo"}, {"from": "../docs/harness-xray.html", "to": "../docs/specs/001-smoke-test.map.html", "fromId": "harness-xray-smoke-test-demo", "toId": "smoke-test-001"}, {"from": "../docs/harness-xray.html", "to": "../docs/reviews/v1.3.0-sync.review.html", "fromId": "harness-xray-smoke-test-demo", "toId": "smoke-test-demo-review-head-1-head"}, {"from": "../docs/reviews/v1.3.0-sync.review.html", "to": "../docs/architecture.html", "fromId": "smoke-test-demo-review-head-1-head", "toId": "arch-smoke-test-demo"}, {"from": "../docs/reviews/v1.3.0-sync.review.html", "to": "../docs/harness-xray.html", "fromId": "smoke-test-demo-review-head-1-head", "toId": "harness-xray-smoke-test-demo"}], "liveMode": false};
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.theme = prefersDark ? 'dark' : 'light';
+    const tBtn = document.getElementById('btn-theme');
+    tBtn.textContent = prefersDark ? '☀ Light' : '☾ Dark';
+    tBtn.onclick = () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      tBtn.textContent = next === 'dark' ? '☀ Light' : '☾ Dark';
+    };
+
+    const Q_ICON = { architecture: '🏛', spec: '📐', review: '🔀', xray: '🔬', investigation: '🔎' };
+    const Q_COL = { architecture: 'var(--primary)', spec: 'var(--chart-2)', review: 'var(--warning)', xray: 'var(--success)', investigation: 'var(--chart-3)' };
+    let filterMode = 'all';
+
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+    function renderSummary() {
+      const t = ATLAS.totals;
+      const cards = [
+        ['Maps Cleared', `${t.mapsClear} / ${t.maps}`, t.mapsClear === t.maps ? 'var(--success)' : 'var(--primary)'],
+        ['Open Decisions (?)', String(t.pendingQ), t.pendingQ ? 'var(--warning)' : 'var(--success)'],
+        ['Pending Keystones (!)', String(t.pendingK), t.pendingK ? 'var(--error)' : 'var(--success)'],
+        ['Open Pins / Shapes', String(t.openFeedback), t.openFeedback ? 'var(--warning)' : 'var(--success)'],
+        ['Decision History (H)', String(t.historyCount), 'var(--chart-2)']
+      ];
+      document.getElementById('summary-strip').innerHTML = cards.map(([lbl, val, col]) => `
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3">
+          <div class="text-[var(--muted-foreground)]">${lbl}</div>
+          <div class="text-lg font-bold mt-0.5" style="color:${col}">${val}</div>
+        </div>`).join('');
+    }
+
+    function renderGraph() {
+      const repos = ATLAS.repos || [];
+      const rowH = 110;
+      const svgW = 1080;
+      const svgH = Math.max(150, repos.length * rowH + 34);
+      const posByHref = {};
+      let rowsHtml = '';
+      let nodesHtml = '';
+
+      repos.forEach((repo, rIdx) => {
+        const y = 20 + rIdx * rowH;
+        rowsHtml += `<rect x="8" y="${y}" width="${svgW - 16}" height="${rowH - 14}" rx="12" fill="rgba(88,166,255,0.04)" stroke="var(--border)" />`;
+        rowsHtml += `<text x="22" y="${y + 22}" font-size="12" font-weight="700" font-family="monospace" fill="var(--primary)">📦 ${esc(repo.name)}</text>`;
+        const nCount = repo.nodes.length || 1;
+        const boxW = Math.min(220, Math.floor((svgW - 60 - (nCount - 1) * 24) / nCount));
+        repo.nodes.forEach((n, i) => {
+          const nx = 24 + i * (boxW + 24);
+          const ny = y + 32;
+          posByHref[n.href] = { cx: nx + boxW / 2, cy: ny + 26, top: ny, bottom: ny + 52 };
+          const pend = n.pendingQ + n.pendingK + n.pins + n.shapes;
+          const col = pend ? 'var(--warning)' : (Q_COL[n.quadrant] || 'var(--success)');
+          const statusTxt = pend ? `${n.pendingK ? n.pendingK + '! ' : ''}${n.pendingQ ? n.pendingQ + '? ' : ''}${(n.pins + n.shapes) ? '💬' + (n.pins + n.shapes) : ''}`.trim() : '✓ Aligned';
+          const jumpUrl = pend ? `${n.href}?focus=next-pending` : n.href;
+          nodesHtml += `<a href="${esc(jumpUrl)}"><g class="atlas-node clickable">
+            <rect x="${nx}" y="${ny}" width="${boxW}" height="52" rx="10" fill="var(--background)" stroke="${col}" stroke-width="1.6" />
+            <text x="${nx + 10}" y="${ny + 21}" font-size="12" font-weight="700" fill="var(--foreground)">${Q_ICON[n.quadrant] || '🗺'} ${esc(n.label.slice(0, 22))}</text>
+            <text x="${nx + 10}" y="${ny + 39}" font-size="11" font-family="monospace" fill="${pend ? 'var(--warning)' : 'var(--success)'}">${esc(statusTxt)}${n.historyCount ? ` · ${n.historyCount}H` : ''}</text>
+          </g></a>`;
+        });
+      });
+
+      let edgesHtml = '';
+      (ATLAS.edges || []).forEach(e => {
+        const a = posByHref[e.from], b = posByHref[e.to];
+        if (!a || !b) return;
+        const midY = (a.cy + b.cy) / 2 + (a.cy === b.cy ? -34 : 0);
+        edgesHtml += `<path class="atlas-edge" d="M ${a.cx} ${a.cy} Q ${(a.cx + b.cx) / 2} ${midY}, ${b.cx} ${b.cy}" />`;
+      });
+
+      document.getElementById('graph-host').innerHTML = `<svg viewBox="0 0 ${svgW} ${svgH}" class="w-full h-auto block">${rowsHtml}${edgesHtml}${nodesHtml}</svg>`;
+    }
+
+    function renderTree() {
+      const host = document.getElementById('tree-host');
+      host.innerHTML = (ATLAS.repos || []).map(repo => {
+        const list = repo.nodes.filter(n => filterMode === 'all' || (n.pendingQ + n.pendingK + n.pins + n.shapes) > 0);
+        const repoPend = repo.nodes.reduce((a, n) => a + n.pendingQ + n.pendingK + n.pins + n.shapes, 0);
+        return `
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-2.5">
+            <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
+              <h3 class="text-sm font-bold font-mono">📦 ${esc(repo.name)}</h3>
+              <span class="text-xs font-mono px-2 py-0.5 rounded border" style="border-color:${repoPend ? 'var(--warning)' : 'var(--success)'}; color:${repoPend ? 'var(--warning)' : 'var(--success)'}">${repoPend ? `${repoPend} pending` : '✓ 100% Aligned'}</span>
+            </div>
+            <div class="space-y-1.5">
+              ${list.length ? list.map(n => {
+                const pend = n.pendingQ + n.pendingK + n.pins + n.shapes;
+                const indent = n.quadrant === 'architecture' ? '' : 'ml-4 border-l-2 border-[var(--border)] pl-3';
+                const href = pend ? `${n.href}?focus=next-pending` : n.href;
+                return `<a href="${esc(href)}" class="block rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 hover:border-[var(--primary)] transition ${indent}">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="text-sm font-semibold truncate">${Q_ICON[n.quadrant] || '🗺'} ${esc(n.label)}</div>
+                    <div class="flex items-center gap-1.5 text-xs font-mono shrink-0">
+                      ${n.historyCount ? `<span class="px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--chart-2)]">${n.historyCount}H</span>` : ''}
+                      ${n.pendingK ? `<span class="px-1.5 py-0.5 rounded bg-[var(--error)] text-white font-bold">${n.pendingK}!</span>` : ''}
+                      ${n.pendingQ ? `<span class="px-1.5 py-0.5 rounded bg-[var(--warning)] text-[#0d1117] font-bold">${n.pendingQ}?</span>` : ''}
+                      ${(n.pins + n.shapes) ? `<span class="px-1.5 py-0.5 rounded border border-[var(--primary)] text-[var(--primary)]">💬 ${n.pins + n.shapes}</span>` : ''}
+                      ${!pend ? `<span class="text-[var(--success)] font-bold">✓</span>` : ''}
+                    </div>
+                  </div>
+                  <div class="text-xs font-mono text-[var(--muted-foreground)] mt-0.5">${esc(n.quadrant)} · round ${n.round} · ${esc(n.href)}</div>
+                </a>`;
+              }).join('') : '<div class="text-xs font-mono text-[var(--success)] py-2">✓ No pending items in this repo!</div>'}
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    document.getElementById('f-all').onclick = () => {
+      filterMode = 'all';
+      document.getElementById('f-all').className = 'px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-bold clickable';
+      document.getElementById('f-pend').className = 'px-2.5 py-1 rounded-md text-[var(--muted-foreground)] clickable';
+      renderTree();
+    };
+    document.getElementById('f-pend').onclick = () => {
+      filterMode = 'pending';
+      document.getElementById('f-pend').className = 'px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-bold clickable';
+      document.getElementById('f-all').className = 'px-2.5 py-1 rounded-md text-[var(--muted-foreground)] clickable';
+      renderTree();
+    };
+
+    const expBtn = document.getElementById('btn-export-ws');
+    if (expBtn && ATLAS.liveMode) {
+      expBtn.onclick = async () => {
+        expBtn.textContent = 'Exporting...';
+        try {
+          const res = await fetch('/api/export-workspace', { method: 'POST' });
+          const data = await res.json();
+          if (data && data.ok) expBtn.textContent = `✓ Saved ${data.mapsCount} maps -> ${data.savedPath}`;
+        } catch { expBtn.textContent = 'Export failed'; }
+      };
+    }
+
+    renderSummary();
+    renderGraph();
+    renderTree();
+  </script>
+</body>
+</html>

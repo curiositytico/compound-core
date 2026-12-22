@@ -326,6 +326,108 @@ class CompoundCoreTests(unittest.TestCase):
             self.assertTrue((root / "docs/alignment/aggregated-feedback.md").exists())
             self.assertIn("Decision History", ex["markdown"])
 
+            # 5. GET /api/workspace-tree & static build_index.py Atlas generation
+            st, ws = invoke("GET", "/api/workspace-tree")
+            self.assertEqual(st, 200)
+            self.assertTrue(ws["ok"])
+            self.assertEqual(ws["totals"]["maps"], 1)
+            atlas_html = ms.render_atlas_html(ms.scan_workspace_tree(root), live_mode=False)
+            self.assertIn("Workspace Mental Model Tree", atlas_html)
+
+            idx_out = root / "docs/index.html"
+            r_idx = subprocess.run([
+                sys.executable, str(CORE / "scripts/build_index.py"),
+                "--root", str(root), "--out", str(idx_out),
+            ], capture_output=True, text=True)
+            self.assertEqual(r_idx.returncode, 0, r_idx.stderr)
+            self.assertTrue(idx_out.exists())
+
+    def test_verify_alignment_bidirectional_tier1_gate(self) -> None:
+        """Prove verify_alignment.py mechanically catches stale HTML, stale X-Ray, unmapped modules, and strict unaddressed feedback."""
+        with tempfile.TemporaryDirectory() as tmp:
+            spoke = Path(tmp) / "align-spoke"
+            subprocess.check_call([
+                sys.executable, str(CORE / "scripts/bootstrap_project.py"),
+                "--core", str(CORE), "--target", str(spoke), "--name", "Align Spoke",
+            ], stdout=subprocess.DEVNULL)
+
+            va = str(spoke / ".agents/core-tools/scripts/verify_alignment.py")
+
+            # Baseline passes freshness gate
+            r0 = subprocess.run([sys.executable, va, "--repo", str(spoke)], capture_output=True, text=True)
+            self.assertEqual(r0.returncode, 0, r0.stderr)
+
+            # 1. Mutate AGENTS.md without re-running build_xray -> MUST fail with STALE_XRAY
+            (spoke / "AGENTS.md").write_text((spoke / "AGENTS.md").read_text() + "\n# New line\n", encoding="utf-8")
+            r_xray = subprocess.run([sys.executable, va, "--repo", str(spoke)], capture_output=True, text=True)
+            self.assertEqual(r_xray.returncode, 1)
+            self.assertIn("STALE_XRAY", r_xray.stderr)
+
+            # Re-running build_xray restores green
+            subprocess.check_call([
+                sys.executable, str(spoke / ".agents/core-tools/scripts/build_xray.py"),
+                "--repo", str(spoke), "--out", "docs/harness-xray.html",
+            ], stdout=subprocess.DEVNULL)
+            self.assertEqual(subprocess.run([sys.executable, va, "--repo", str(spoke)], capture_output=True).returncode, 0)
+
+            # 2. Add a spec visual map with unresolved ? -> strict & handoff_dsh MUST block!
+            spec_md = spoke / "docs/specs/001.md"
+            spec_md.write_text("# Spec 001\n", encoding="utf-8")
+            spec_json = spoke / "docs/specs/001.map.json"
+            spec_map = {
+                "mapId": "spec-001", "round": 1, "revision": "r1",
+                "title": "Spec 001", "mapFile": "docs/specs/001.map.html",
+                "questions": {"q1": {"id": "q1", "ep": 0, "shortTitle": "Q1", "question": "Pick one?", "context": "c", "extended": "e", "recommendation": "r", "why": "w"}},
+                "keystones": {},
+                "episodes": [{"id": "e0", "short": "S1", "title": "T", "teach": "t", "questionId": "q1"}],
+                "views": {},
+            }
+            spec_json.write_text(json.dumps(spec_map), encoding="utf-8")
+
+            # Missing compiled HTML -> STALE_HTML
+            r_stale = subprocess.run([sys.executable, va, "--repo", str(spoke)], capture_output=True, text=True)
+            self.assertEqual(r_stale.returncode, 1)
+            self.assertIn("STALE_HTML", r_stale.stderr)
+
+            # Compile HTML -> freshness passes, but --strict catches UNRESOLVED_ALIGNMENT!
+            subprocess.check_call([
+                sys.executable, str(spoke / ".agents/core-tools/engine/render_map.py"),
+                "--data", str(spec_json), "--out", str(spoke / "docs/specs/001.map.html"),
+            ], stdout=subprocess.DEVNULL)
+            self.assertEqual(subprocess.run([sys.executable, va, "--repo", str(spoke)], capture_output=True).returncode, 0)
+            r_strict = subprocess.run([sys.executable, va, "--repo", str(spoke), "--spec", str(spec_md)], capture_output=True, text=True)
+            self.assertEqual(r_strict.returncode, 1)
+            self.assertIn("UNRESOLVED_ALIGNMENT", r_strict.stderr)
+
+            # Save resolved Q1 + active Pin -> --strict catches UNADDRESSED_FEEDBACK!
+            st_dir = spoke / "docs/alignment"
+            st_dir.mkdir(parents=True, exist_ok=True)
+            (st_dir / "spec-001.state.json").write_text(json.dumps({
+                "version": "2.2-mlp", "round": 1, "activeRevKey": "1:r1",
+                "decisions": {"q1": {"mode": "accepted", "text": "r", "qText": "Pick one?"}},
+                "reviewedKeystones": {}, "comments": [{"id": 1, "target": "S1", "text": "Fix this"}],
+                "sketchesByView": {},
+            }), encoding="utf-8")
+            r_pin = subprocess.run([sys.executable, va, "--repo", str(spoke), "--spec", str(spec_md)], capture_output=True, text=True)
+            self.assertEqual(r_pin.returncode, 1)
+            self.assertIn("UNADDRESSED_FEEDBACK", r_pin.stderr)
+
+            # 3. Add an unmapped src/ module alongside docs/architecture.html -> UNMAPPED_MODULE!
+            (spoke / "src").mkdir()
+            (spoke / "src/app.py").write_text("print('hi')\n", encoding="utf-8")
+            (spoke / "docs/architecture.map.json").write_text(json.dumps({
+                "mapId": "arch-test", "title": "Arch", "mapFile": "docs/architecture.html",
+                "episodes": [{"id": "e0", "short": "Core", "title": "Core", "teach": "No mention of code dir"}],
+                "views": {},
+            }), encoding="utf-8")
+            subprocess.check_call([
+                sys.executable, str(spoke / ".agents/core-tools/engine/render_map.py"),
+                "--data", str(spoke / "docs/architecture.map.json"), "--out", str(spoke / "docs/architecture.html"),
+            ], stdout=subprocess.DEVNULL)
+            r_mod = subprocess.run([sys.executable, va, "--repo", str(spoke)], capture_output=True, text=True)
+            self.assertEqual(r_mod.returncode, 1)
+            self.assertIn("UNMAPPED_MODULE", r_mod.stderr)
+
     def test_build_diff_map_and_build_arch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_diff_json = Path(tmp) / "review.json"

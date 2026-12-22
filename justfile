@@ -5,7 +5,7 @@ default:
     @just --list
 
 # Run full Tier-1 verification gate for compound-core
-check: test validate-json smoke-dsh-patch
+check: test validate-json verify-alignment smoke-dsh-patch
     @echo "✓ compound-core Tier-1 gate PASSED"
 
 # Run self-test suite
@@ -42,8 +42,16 @@ arch-map out="docs/architecture.html":
 review-map range="HEAD~1..HEAD" out="docs/reviews/latest.review.html":
     python3 scripts/build_diff_map.py --repo . --core . --range "{{range}}" --out "{{out}}"
 
+# Bi-directional Tier-1 alignment & model-freshness gate (pass --strict before shipping)
+verify-alignment *args:
+    python3 scripts/verify_alignment.py --repo . --core . {{args}}
+
+# Compile static offline Alignment Atlas (docs/index.html)
+index:
+    python3 scripts/build_index.py --root .. --out docs/index.html
+
 # Start Live Git Alignment Server (zero copy-paste auto-save to docs/alignment/ + live cross-map roll-up)
-maps port="4173" open_path="compound-core/docs/architecture.html":
+maps port="4173" open_path="":
     python3 scripts/map_server.py --root .. --port "{{port}}" --open "{{open_path}}"
 
 # Day-0 bootstrap a new spoke repository pinned to this compound-core

@@ -5,8 +5,12 @@ default:
     @just --list
 
 # Deterministic Tier-1 gate (customize with cargo clippy/test, npm test, pytest, etc.)
-check: verify-math check-secrets
+check: verify-math verify-alignment check-secrets
     @echo "✓ {{PROJECT_NAME}} Tier-1 gate PASSED"
+
+# Bi-directional Tier-1 alignment & model-freshness gate (pass --strict before merge/handoff)
+verify-alignment *args:
+    python3 .agents/core-tools/scripts/verify_alignment.py --repo . {{args}}
 
 # Verify math across Markdown tables/assertions, CSVs, and XLSX spreadsheets
 verify-math path="docs":
@@ -32,8 +36,12 @@ review-map range="HEAD~1..HEAD" out="docs/reviews/latest.review.html":
 render-map data out:
     python3 .agents/core-tools/engine/render_map.py --data "{{data}}" --out "{{out}}"
 
+# Compile static offline Alignment Atlas (docs/index.html)
+index:
+    python3 .agents/core-tools/scripts/build_index.py --root . --out docs/index.html
+
 # Start Live Git Alignment Server (auto-saves review state into docs/alignment/ + live cross-map pending roll-up)
-maps port="4173" open_path="docs/architecture.html":
+maps port="4173" open_path="":
     python3 .agents/core-tools/scripts/map_server.py --root . --port "{{port}}" --open "{{open_path}}"
 
 # Sync pinned universal skills & tools from compound-core (Q1 default)

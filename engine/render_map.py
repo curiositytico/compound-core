@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Compile a Feynman Alignment Map JSON payload into a self-contained HTML artifact.
 
-Option D Build-Time Hydration:
-  - Auto-embeds committed `docs/alignment/<mapId>.state.json` if present so
-    offline `file://` opens reflect saved Git state cleanly.
-  - Auto-computes a build-time `staticTreeStatus` snapshot from linked sibling
-    maps so cross-map pending badges render even without `just maps` running.
+Features:
+  - Stamps deterministic `sourceSha256` (hash of canonical map JSON + engine template)
+    so `verify_alignment.py` mechanically catches stale compiled HTML (`STALE_HTML`).
+  - Option D Build-Time Hydration: auto-embeds committed `docs/alignment/<mapId>.state.json`
+    and build-time cross-map tree snapshots for offline `file://` browsing.
 
 Zero third-party dependencies (Python 3 stdlib only).
 """
@@ -13,6 +13,7 @@ Zero third-party dependencies (Python 3 stdlib only).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 import re
@@ -39,6 +40,15 @@ def validate_map_data(map_data: dict) -> None:
         raise SystemExit("✗ Map JSON 'episodes' must be a non-empty list.")
 
 
+def compute_source_sha256(map_data: dict, template_bytes: bytes) -> str:
+    canonical = json.dumps(map_data, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    h = hashlib.sha256()
+    h.update(canonical)
+    h.update(b"\n--ENGINE--\n")
+    h.update(template_bytes)
+    return h.hexdigest()[:16]
+
+
 def find_repo_root(start: Path) -> Path:
     cur = start.resolve()
     while True:
@@ -58,6 +68,20 @@ def load_saved_state(repo_root: Path, map_id: str) -> dict | None:
         except Exception:  # noqa: BLE001
             return None
     return None
+
+
+def classify_quadrant(rel_path: str, map_id: str) -> str:
+    p = rel_path.lower()
+    mid = map_id.lower()
+    if "harness-xray" in p or "xray" in mid:
+        return "xray"
+    if "reviews/" in p or ".review." in p or "review" in mid:
+        return "review"
+    if "specs/" in p or "spec" in mid:
+        return "spec"
+    if "research/" in p or "investigat" in mid:
+        return "investigation"
+    return "architecture"
 
 
 def compute_static_tree_status(map_data: dict, out_path: Path) -> list[dict]:
@@ -101,6 +125,8 @@ def compute_static_tree_status(map_data: dict, out_path: Path) -> list[dict]:
         areas.append({
             "mapId": child_id,
             "label": child_data.get("rootLabel") or label,
+            "quadrant": classify_quadrant(href, child_id),
+            "repo": child_repo.name,
             "href": href,
             "isCurrent": False,
             "totalQ": len(qs),
@@ -109,6 +135,8 @@ def compute_static_tree_status(map_data: dict, out_path: Path) -> list[dict]:
             "totalK": len(ks),
             "pendingK": len(pk),
             "nextK": pk[0] if pk else None,
+            "pins": len(st.get("comments") or []),
+            "shapes": sum(len(v) for v in (st.get("sketchesByView") or {}).values()),
             "historyCount": len(child_data.get("history") or {}),
         })
     return areas
@@ -134,21 +162,24 @@ def render_map(
     if isinstance(map_data.get("glossary"), dict):
         glossary.update(map_data["glossary"])
 
+    template_bytes = template_path.read_bytes()
+    template = template_bytes.decode("utf-8")
+    if PLACEHOLDER not in template:
+        raise SystemExit(f"✗ Engine template missing injection placeholder: {PLACEHOLDER}")
+
     repo_root = find_repo_root(out_path.parent)
     hydrated_state = load_saved_state(repo_root, str(map_data["mapId"]))
     static_tree = compute_static_tree_status(map_data, out_path)
+    source_sha = compute_source_sha256(map_data, template_bytes)
 
     payload = {
         "glossary": glossary,
         "mapData": map_data,
+        "sourceSha256": source_sha,
         "hydratedState": hydrated_state,
         "staticTreeStatus": static_tree,
     }
     serialized = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
-
-    template = template_path.read_text(encoding="utf-8")
-    if PLACEHOLDER not in template:
-        raise SystemExit(f"✗ Engine template missing injection placeholder: {PLACEHOLDER}")
 
     rendered = template.replace("__PAGE_TITLE__", html.escape(str(map_data["title"])))
     rendered = rendered.replace(PLACEHOLDER, serialized, 1)
