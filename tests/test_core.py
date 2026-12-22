@@ -231,6 +231,8 @@ class CompoundCoreTests(unittest.TestCase):
         self.assertIn("tc-io", engine_html)
         self.assertIn("navigateToLinkedMap", engine_html)
         self.assertIn("btn-linked-back", engine_html)
+        self.assertIn("btn-atlas-home", engine_html)
+        self.assertIn("btn-tree-drawer", engine_html)
         self.assertIn("top.type === 'history'", engine_html)
         self.assertIn("exactMidY", engine_html)
         self.assertIn("/api/tree-status", engine_html)

@@ -22,7 +22,7 @@
     }
     body { background: var(--background); color: var(--foreground); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 18px; }
     .clickable { cursor: pointer; }
-    .atlas-edge { fill: none; stroke: var(--primary); stroke-width: 1.8; stroke-dasharray: 5 4; opacity: 0.55; }
+    .atlas-edge { fill: none; stroke: var(--primary); stroke-width: 1.7; stroke-dasharray: 5 4; opacity: 0.6; }
     .atlas-node:hover rect { stroke-width: 2.5; filter: drop-shadow(0 0 6px var(--primary)); }
   </style>
 </head>
@@ -53,7 +53,13 @@
       <div id="graph-host" class="w-full overflow-x-auto"></div>
     </section>
 
-    <section id="tree-host" class="grid grid-cols-1 md:grid-cols-2 gap-4"></section>
+    <section class="space-y-2.5">
+      <div class="flex items-center justify-between px-1">
+        <h2 class="text-sm font-bold font-mono text-[var(--primary)]">Workspace Document Tree</h2>
+        <span class="text-xs font-mono text-[var(--muted-foreground)]">Click any repo header to collapse · Click any map to jump straight in</span>
+      </div>
+      <div id="tree-host" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
   </div>
 
   <script>
@@ -90,11 +96,18 @@
         </div>`).join('');
     }
 
+    function shortNodeLabel(n) {
+      let lbl = String(n.label || '');
+      const prefix = n.repo + ' ';
+      if (lbl.toLowerCase().startsWith(prefix.toLowerCase())) lbl = lbl.slice(prefix.length);
+      return lbl.trim() || n.label;
+    }
+
     function renderGraph() {
       const repos = ATLAS.repos || [];
-      const rowH = 110;
+      const rowH = 122;
       const svgW = 1080;
-      const svgH = Math.max(150, repos.length * rowH + 34);
+      const svgH = Math.max(160, repos.length * rowH + 34);
       const posByHref = {};
       let rowsHtml = '';
       let nodesHtml = '';
@@ -104,32 +117,48 @@
         rowsHtml += `<rect x="8" y="${y}" width="${svgW - 16}" height="${rowH - 14}" rx="12" fill="rgba(88,166,255,0.04)" stroke="var(--border)" />`;
         rowsHtml += `<text x="22" y="${y + 22}" font-size="12" font-weight="700" font-family="monospace" fill="var(--primary)">📦 ${esc(repo.name)}</text>`;
         const nCount = repo.nodes.length || 1;
-        const boxW = Math.min(220, Math.floor((svgW - 60 - (nCount - 1) * 24) / nCount));
+        const boxW = Math.min(238, Math.floor((svgW - 60 - (nCount - 1) * 24) / nCount));
         repo.nodes.forEach((n, i) => {
           const nx = 24 + i * (boxW + 24);
-          const ny = y + 32;
-          posByHref[n.href] = { cx: nx + boxW / 2, cy: ny + 26, top: ny, bottom: ny + 52 };
+          const ny = y + 38;
+          posByHref[n.href] = { x: nx, y: ny, w: boxW, h: 54, cx: nx + boxW / 2, cy: ny + 27, row: rIdx };
           const pend = n.pendingQ + n.pendingK + n.pins + n.shapes;
           const col = pend ? 'var(--warning)' : (Q_COL[n.quadrant] || 'var(--success)');
           const statusTxt = pend ? `${n.pendingK ? n.pendingK + '! ' : ''}${n.pendingQ ? n.pendingQ + '? ' : ''}${(n.pins + n.shapes) ? '💬' + (n.pins + n.shapes) : ''}`.trim() : '✓ Aligned';
           const jumpUrl = pend ? `${n.href}?focus=next-pending` : n.href;
-          nodesHtml += `<a href="${esc(jumpUrl)}"><g class="atlas-node clickable">
-            <rect x="${nx}" y="${ny}" width="${boxW}" height="52" rx="10" fill="var(--background)" stroke="${col}" stroke-width="1.6" />
-            <text x="${nx + 10}" y="${ny + 21}" font-size="12" font-weight="700" fill="var(--foreground)">${Q_ICON[n.quadrant] || '🗺'} ${esc(n.label.slice(0, 22))}</text>
-            <text x="${nx + 10}" y="${ny + 39}" font-size="11" font-family="monospace" fill="${pend ? 'var(--warning)' : 'var(--success)'}">${esc(statusTxt)}${n.historyCount ? ` · ${n.historyCount}H` : ''}</text>
+          const cleanName = shortNodeLabel(n);
+          nodesHtml += `<a href="${esc(jumpUrl)}" onclick="try{sessionStorage.setItem('feynman-nav-trail-v1','[]')}catch{}"><g class="atlas-node clickable">
+            <rect x="${nx}" y="${ny}" width="${boxW}" height="54" rx="10" fill="var(--background)" stroke="${col}" stroke-width="1.6" />
+            <text x="${nx + 12}" y="${ny + 22}" font-size="12" font-weight="700" fill="var(--foreground)">${Q_ICON[n.quadrant] || '🗺'} ${esc(cleanName)}</text>
+            <text x="${nx + 12}" y="${ny + 41}" font-size="11" font-family="monospace" fill="${pend ? 'var(--warning)' : 'var(--success)'}">${esc(statusTxt)}${n.historyCount ? ` · ${n.historyCount}H` : ''}</text>
           </g></a>`;
         });
       });
 
       let edgesHtml = '';
+      const edgeSet = new Set((ATLAS.edges || []).map(e => `${e.from}->${e.to}`));
       (ATLAS.edges || []).forEach(e => {
         const a = posByHref[e.from], b = posByHref[e.to];
         if (!a || !b) return;
-        const midY = (a.cy + b.cy) / 2 + (a.cy === b.cy ? -34 : 0);
-        edgesHtml += `<path class="atlas-edge" d="M ${a.cx} ${a.cy} Q ${(a.cx + b.cx) / 2} ${midY}, ${b.cx} ${b.cy}" />`;
+        const isBidirectional = edgeSet.has(`${e.to}->${e.from}`);
+        if (a.row === b.row) {
+          const goRight = b.cx > a.cx;
+          const x1 = goRight ? a.x + a.w : a.x;
+          const x2 = goRight ? b.x : b.x + b.w;
+          const curveLift = isBidirectional ? (goRight ? -22 : 22) : -24;
+          const sy = a.cy + (isBidirectional ? (goRight ? -7 : 7) : 0);
+          edgesHtml += `<path class="atlas-edge" marker-end="url(#atlas-arrow)" d="M ${x1} ${sy} Q ${(x1 + x2) / 2} ${sy + curveLift}, ${x2} ${sy}" />`;
+        } else {
+          const goDown = b.row > a.row;
+          const y1 = goDown ? a.y + a.h : a.y;
+          const y2 = goDown ? b.y : b.y + b.h;
+          const cxShift = isBidirectional ? (goDown ? -16 : 16) : 0;
+          edgesHtml += `<path class="atlas-edge" marker-end="url(#atlas-arrow)" d="M ${a.cx + cxShift} ${y1} C ${a.cx + cxShift} ${(y1 + y2) / 2}, ${b.cx + cxShift} ${(y1 + y2) / 2}, ${b.cx + cxShift} ${y2}" />`;
+        }
       });
 
-      document.getElementById('graph-host').innerHTML = `<svg viewBox="0 0 ${svgW} ${svgH}" class="w-full h-auto block">${rowsHtml}${edgesHtml}${nodesHtml}</svg>`;
+      const defs = `<defs><marker id="atlas-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="var(--primary)" /></marker></defs>`;
+      document.getElementById('graph-host').innerHTML = `<svg viewBox="0 0 ${svgW} ${svgH}" class="w-full h-auto block">${defs}${rowsHtml}${edgesHtml}${nodesHtml}</svg>`;
     }
 
     function renderTree() {
@@ -138,19 +167,21 @@
         const list = repo.nodes.filter(n => filterMode === 'all' || (n.pendingQ + n.pendingK + n.pins + n.shapes) > 0);
         const repoPend = repo.nodes.reduce((a, n) => a + n.pendingQ + n.pendingK + n.pins + n.shapes, 0);
         return `
-          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-2.5">
-            <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
-              <h3 class="text-sm font-bold font-mono">📦 ${esc(repo.name)}</h3>
+          <details open class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-2.5">
+            <summary class="flex items-center justify-between border-b border-[var(--border)] pb-2 cursor-pointer list-none">
+              <h3 class="text-sm font-bold font-mono">▾ 📦 ${esc(repo.name)}</h3>
               <span class="text-xs font-mono px-2 py-0.5 rounded border" style="border-color:${repoPend ? 'var(--warning)' : 'var(--success)'}; color:${repoPend ? 'var(--warning)' : 'var(--success)'}">${repoPend ? `${repoPend} pending` : '✓ 100% Aligned'}</span>
-            </div>
-            <div class="space-y-1.5">
-              ${list.length ? list.map(n => {
+            </summary>
+            <div class="space-y-1.5 pt-1">
+              ${list.length ? list.map((n, idx) => {
                 const pend = n.pendingQ + n.pendingK + n.pins + n.shapes;
-                const indent = n.quadrant === 'architecture' ? '' : 'ml-4 border-l-2 border-[var(--border)] pl-3';
+                const isRoot = n.quadrant === 'architecture';
+                const branchPrefix = isRoot ? '' : (idx === list.length - 1 ? '└── ' : '├── ');
+                const indent = isRoot ? '' : 'ml-3 pl-2';
                 const href = pend ? `${n.href}?focus=next-pending` : n.href;
-                return `<a href="${esc(href)}" class="block rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 hover:border-[var(--primary)] transition ${indent}">
+                return `<a href="${esc(href)}" onclick="try{sessionStorage.setItem('feynman-nav-trail-v1','[]')}catch{}" class="block rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 hover:border-[var(--primary)] transition ${indent}">
                   <div class="flex items-center justify-between gap-2">
-                    <div class="text-sm font-semibold truncate">${Q_ICON[n.quadrant] || '🗺'} ${esc(n.label)}</div>
+                    <div class="text-sm font-semibold truncate"><span class="font-mono text-[var(--muted-foreground)]">${branchPrefix}</span>${Q_ICON[n.quadrant] || '🗺'} ${esc(shortNodeLabel(n))}</div>
                     <div class="flex items-center gap-1.5 text-xs font-mono shrink-0">
                       ${n.historyCount ? `<span class="px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--chart-2)]">${n.historyCount}H</span>` : ''}
                       ${n.pendingK ? `<span class="px-1.5 py-0.5 rounded bg-[var(--error)] text-white font-bold">${n.pendingK}!</span>` : ''}
@@ -163,7 +194,7 @@
                 </a>`;
               }).join('') : '<div class="text-xs font-mono text-[var(--success)] py-2">✓ No pending items in this repo!</div>'}
             </div>
-          </div>`;
+          </details>`;
       }).join('');
     }
 

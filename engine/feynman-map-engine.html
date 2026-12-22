@@ -291,6 +291,7 @@
 
       <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
         <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-atlas-home" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-mono font-bold hover:border-[var(--primary)] hover:text-[var(--primary)] clickable" title="Return to Workspace Atlas Home (Beginning)">⌂ Atlas</button>
           <button id="btn-linked-back" class="hidden px-3 py-1.5 rounded-lg border border-[var(--success)] text-[var(--success)] bg-[var(--background)] text-xs font-mono font-bold clickable">← Back</button>
           <button id="btn-big-back" class="hidden px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-mono font-bold clickable">← Back</button>
           <nav id="breadcrumbs" class="flex items-center gap-1.5 text-xs font-mono"></nav>
@@ -527,12 +528,35 @@
       }
     }
 
+    function getAtlasHomeHref() {
+      if (window.location.protocol === 'http:' || window.location.protocol === 'https:') return '/';
+      const mf = String(MAP_DATA.mapFile || '').replace(/^\/+/, '');
+      const afterDocs = mf.startsWith('docs/') ? mf.slice(5) : '';
+      const subDepth = afterDocs ? Math.max(0, afterDocs.split('/').length - 1) : 0;
+      return `${'../'.repeat(subDepth)}index.html`;
+    }
+
+    const NAV_STACK_KEY = 'feynman-nav-trail-v1';
+    function readNavStack() {
+      try { const a = JSON.parse(sessionStorage.getItem(NAV_STACK_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; }
+    }
+    function writeNavStack(arr) {
+      try { sessionStorage.setItem(NAV_STACK_KEY, JSON.stringify(arr.slice(-12))); } catch {}
+    }
+    function pushNavTrail(href, label) {
+      const stack = readNavStack();
+      if (!stack.length || stack[stack.length - 1].href !== href) stack.push({ href, label });
+      writeNavStack(stack);
+    }
+
     function navigateToLinkedMap(href, newTab, extraQuery) {
       if (!isSafeRelativeHtmlHref(href)) return;
       const backHref = computeBackHref(href);
+      const curLabel = MAP_DATA.rootLabel || MAP_DATA.title || 'Previous Map';
+      if (!newTab) pushNavTrail(window.location.protocol.startsWith('http') ? window.location.pathname : backHref, curLabel);
       const sep = href.includes('?') ? '&' : '?';
       const extra = extraQuery ? `&${extraQuery}` : '';
-      const fullUrl = `${href}${sep}from=${encodeURIComponent(backHref)}&fromLabel=${encodeURIComponent(MAP_DATA.rootLabel || MAP_DATA.title || 'Previous Map')}${extra}`;
+      const fullUrl = `${href}${sep}from=${encodeURIComponent(backHref)}&fromLabel=${encodeURIComponent(curLabel)}${extra}`;
       trackEvent('linked_map_open', href, { newTab: Boolean(newTab) });
       if (newTab) window.open(fullUrl, '_blank', 'noopener');
       else window.location.href = fullUrl;
@@ -543,8 +567,12 @@
         const sp = new URLSearchParams(window.location.search);
         const f = sp.get('from');
         const lbl = sp.get('fromLabel');
-        if (f && isSafeRelativeHtmlHref(f)) return { href: f, label: lbl || 'Previous Map' };
+        if (f && isSafeRelativeHtmlHref(f)) return { href: f, label: lbl || 'Previous Map', fromQuery: true };
       } catch {}
+      const stack = readNavStack();
+      const cur = window.location.pathname;
+      const top = stack.length ? stack[stack.length - 1] : null;
+      if (top && top.href && top.href !== cur) return { href: top.href, label: top.label || 'Previous Map', fromQuery: false };
       return null;
     })();
 
@@ -764,7 +792,7 @@
     function renderTreeDrawer() {
       const el = document.getElementById('tree-drawer');
       const m = getTreeModelForDrawer();
-      const atlasHref = runtime.liveSync ? '/' : 'index.html';
+      const atlasHref = getAtlasHomeHref();
       el.innerHTML = `
         <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
           <div>
@@ -1160,11 +1188,20 @@
         nav.appendChild(b);
       });
 
+      const atlasBtn = document.getElementById('btn-atlas-home');
+      if (atlasBtn) {
+        atlasBtn.onclick = () => { writeNavStack([]); window.location.href = getAtlasHomeHref(); };
+      }
+
       const linkedBack = document.getElementById('btn-linked-back');
       if (RETURN_LINK && !persisted.zoomId) {
         linkedBack.textContent = `← Back to ${RETURN_LINK.label}`;
         linkedBack.classList.remove('hidden');
-        linkedBack.onclick = () => { window.location.href = RETURN_LINK.href; };
+        linkedBack.onclick = () => {
+          const st = readNavStack();
+          if (st.length) { st.pop(); writeNavStack(st); }
+          window.location.href = RETURN_LINK.href;
+        };
       } else {
         linkedBack.classList.add('hidden');
       }
