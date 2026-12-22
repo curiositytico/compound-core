@@ -1,29 +1,87 @@
 # compound-core
 
-The shared, tool-portable **Harness Core (Hub)** for the 5-stage Compound Production Engine (`Frame → Explore → Produce → Verify → Compound`), built on open AAIF standards (`AGENTS.md` + `.agents/skills/*/SKILL.md`) and empirically validated across **Google Antigravity** and **DeepSeek Harness (`dsh`)**.
+The shared, tool-portable **Harness Hub** powering the 5-stage Compound Production Engine (`Frame → Explore → Produce → Verify → Compound`). Built on open AAIF conventions (`AGENTS.md` + `.agents/skills/*/SKILL.md`) and empirically validated across **Google Antigravity** and **DeepSeek Harness (`dsh 0.3.0-rc.3`)**.
 
-## What Lives Here
+- **Human Operating Manual:** [docs/USER_GUIDE.md](docs/USER_GUIDE.md)
+- **AI Agent Technical Reference:** [docs/AGENT_GUIDE.md](docs/AGENT_GUIDE.md)
+- **Offline Visual Alignment Atlas:** [docs/index.html](docs/index.html)
+- **Living System Architecture Map:** [docs/architecture.html](docs/architecture.html)
 
-| Directory | Purpose |
+---
+
+## Architecture at a Glance
+
+### 1. The 4-Quadrant Interconnected Mental Model System
+All four views compile through one reusable zero-build HTML engine (`engine/feynman-map-engine.html`), share Round-Aware Revision State, `H` Decision History badges, `☰ Tree` navigation, permanent `⌂ Atlas` Home navigation, and live Git auto-save to `docs/alignment/*.state.json`:
+
+| Quadrant | Artifact Path | Generator / Skill | Purpose |
+| :--- | :--- | :--- | :--- |
+| **1. Visual Spec** *(Before Build)* | `docs/specs/NNN.map.html` | `core-spec-visual` + `render_map.py` | Align on goal, non-goals, `?` decisions, `!` keystones & Frozen Interface Seam before mutating code |
+| **2. Living Architecture** *(System View)* | `docs/architecture.html` | `build_arch.py` + `core-arch-map` | Walk through real modules & the `IN → TRANSFORM → OUT · HUMAN REVIEWS` commodity lifecycle |
+| **3. Change Review** *(Before Merge)* | `docs/reviews/<ref>.review.html` | `build_diff_map.py` + `core-change-review` | Review exact syntax-colored `+`/`-` diff hunks across layers with committed human sign-off |
+| **4. Harness X-Ray** *(Meta View)* | `docs/harness-xray.html` | `build_xray.py` + `core-harness-xray` | Audit `AGENTS.md` byte budgets, synced vs. local skills, `just` recipes, hooks & worktree hygiene |
+
+### 2. The 9 Universal Portable AAIF Skills (`skills/`)
+Copied into spoke repositories as `.agents/skills/core-*` via `just sync-core` (all strictly quoted YAML frontmatter verified by Tier-1 tests for `dsh` + Antigravity parity):
+
+| Skill (`core-*`) | Stage / Role |
 | :--- | :--- |
-| `skills/` | 7 universal portable AAIF skills synced into project repos as `.agents/skills/core-*` |
-| `engine/` | Reusable **Feynman Alignment Whiteboard Engine (v2.2 MLP)** + `render_map.py` compiler |
-| `scripts/` | Zero-dependency Python 3 tooling (`sync_core.py`, `verify_math.py`, `build_xray.py`, `handoff_dsh.py`, `bootstrap_project.py`) |
-| `guards/` | Deterministic Tier-1 shell guards (`block-secrets.sh`, `compact-output.sh`) |
-| `templates/` | Clean starters for `AGENTS.md`, `justfile`, `spec.md`, `charter.md`, and `adr.md` |
-| `adapters/` | Thin harness-specific configs (~10–15%): `antigravity/` (`hooks.json`, `skills.json`) and `dsh/` (`cordis.patch.yml`) |
-| `glossary.json` | Canonical definitions auto-injected into Feynman Alignment Maps and Harness X-Rays |
-| `tests/` | Self-test suite verifying every script, guard, and engine render path |
+| `core-project-bootstrap` | Playbook 0 — Day-0 repository setup & `sync-core` / `dev-link-core` workflow |
+| `core-empirical-spike` | Track A — Live validation scripts, CLI/API checks & primary-source fact ledgers |
+| `core-spec-visual` | Stage 1 — Right-sized specs, Feynman Alignment Maps, `H` History & `docs/alignment/` feedback ingestion |
+| `core-arch-map` | System View — Hybrid deterministic + semantic Living Architecture Maps |
+| `core-math-audit` | Track C — Deterministic `.xlsx`, `.csv`, and `.md` quantitative verification |
+| `core-adversarial-review` | Stage 4 — Fresh-context Software Audit (3 lanes, max 3× loop), Research Skeptic & 3-Persona Prose Critique |
+| `core-change-review` | Stage 4 — Hybrid ground-truth Git diff hunks + visual merge sign-off under `docs/reviews/` |
+| `core-harness-xray` | Observability — Auditing `AGENTS.md` budgets, skills & deterministic gates visually |
+| `core-compound-reflect` | Stage 5 — Dual-telemetry forensics (`dsh` Trajectory + Whiteboard Digest) → Two-Bucket promotion |
 
-## Core Commands
+### 3. Zero-Dependency Python 3 Stdlib Tooling (`scripts/`, `engine/`, `guards/`)
+Every tool runs on stock macOS/Linux Python 3 with **zero third-party pip packages**:
+
+| Component | Purpose |
+| :--- | :--- |
+| `scripts/bootstrap_project.py` | Stamps a fresh dual-harness spoke repo in ~5 seconds |
+| `scripts/sync_core.py` | Pinned copy sync with SHA-256 lock (`.agents/core.lock`), drift detection & temporary `dev-link` mode |
+| `scripts/verify_math.py` | Deterministic math verifier for `.xlsx` (OOXML XML), `.csv`, and `.md` pipe tables + safe-AST `<!-- math-check: ... -->` |
+| `scripts/verify_alignment.py` | Bi-directional Tier-1 gate (`STALE_HTML`, `STALE_XRAY`, `UNMAPPED_MODULE`, `BROKEN_LINK`, `ORPHAN_BADGE` + `--strict` `UNRESOLVED_ALIGNMENT` & `UNADDRESSED_FEEDBACK`) |
+| `scripts/build_xray.py` | Scans live `AGENTS.md`, skills, hooks, `.gitignore` & `justfile` recipes into `docs/harness-xray.html` |
+| `scripts/build_arch.py` | Deterministic repo module scanner + sibling map auto-linker |
+| `scripts/build_diff_map.py` | Deterministic `git diff` extractor + Visual Change Review Map compiler |
+| `scripts/build_index.py` | Compiles static offline Workspace Alignment Atlas (`docs/index.html`) |
+| `scripts/map_server.py` | Loopback (`127.0.0.1`) Live Git Alignment Server powering `/`, `☰ Tree`, live auto-save to `docs/alignment/`, and workspace-wide export |
+| `scripts/handoff_dsh.py` | Pre-flight Git/worktree/alignment/max-3×-loop gate + Mac App, `dsh web`, and `--auto` headless CLI launcher |
+| `engine/feynman-map-engine.html` + `render_map.py` | Reusable interactive whiteboard engine with `sourceSha256` freshness stamps and Option D build-time state hydration |
+| `guards/block-secrets.sh` | Antigravity `PreToolUse` hook + `--check-staged` credential/destructive-command blocker |
+| `guards/compact-output.sh` | Context-hygiene log compressor (`✓ PASSED` on green, bounded head+tail on failure) |
+
+### 4. Thin Harness Adapters (`adapters/`)
+Only ~10–15% of the system is harness-specific:
+- `adapters/antigravity/hooks.json` & `skills.json` — wires `block-secrets.sh` via Antigravity's camelCase `PreToolUse` contract.
+- `adapters/dsh/cordis.patch.yml` — empirically validated overlay for `dsh 0.3.0-rc.3` (`headless` + `web` profiles), keeping `@deepseek-ai/dsh-credentials-local` enabled in headless mode so saved DeepSeek App credentials work seamlessly.
+
+---
+
+## Hub Commands (`justfile`)
 
 ```bash
-just check                                    # Run full compound-core self-test + dsh patch validation
-just xray                                     # Generate docs/harness-xray.html for compound-core itself
-just bootstrap /path/to/new-repo my-project   # Day-0 bootstrap a new spoke repository
+just check                                       # 9/9 unit tests + JSON check + verify-alignment + dsh patch validation
+just verify-alignment --strict                   # Also enforce zero unresolved ?/! or active pins/shapes
+just xray                                        # Rebuild docs/harness-xray.html
+just index                                       # Rebuild offline docs/index.html Atlas
+just maps                                        # Launch live Visual Atlas & Git Sync Server at http://127.0.0.1:4173/
+just render-map <data.json> <out.html>           # Compile any Feynman Alignment Map JSON
+just review-map <range> <out.html>               # Generate deterministic Visual Change Review Map from git diff
+just bootstrap /path/to/new-repo my-project      # Day-0 bootstrap a new spoke repository
 ```
 
-## Two-Bucket Promotion Rule
+---
 
-- **Stay Local:** Product logic, domain schemas, feature regression tests, business-specific docs.
-- **Promote Here (`compound-core`):** Universal skills, deterministic scripts/guards, alignment map engine upgrades, and reusable templates. Always run `just check` and validate in BOTH Antigravity and `dsh` before tagging `v1.x.0`.
+## Release & Compounding Workflow
+
+1. Edit universal skills, scripts, guards, or engine inside `compound-core/`.
+2. Add a Tier-1 regression test in `tests/test_core.py` for every bug fixed.
+3. Rebuild affected visual maps (`just render-map ...`, `just xray`, `just index`).
+4. Verify **`just check`** and **`just verify-alignment --strict`** exit `0`.
+5. Commit and tag a new semver release (`git tag v1.x.y`).
+6. In downstream spokes, run `just sync-core && just xray && just index && just check` to pull the upgrade cleanly with zero drift.

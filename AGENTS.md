@@ -1,29 +1,42 @@
 # compound-core — Agent Orientation
 
-You are working inside **`compound-core`**, the shared Hub repository synced into downstream spoke projects via `.agents/core.lock` and `just sync-core`.
+You are working inside **`compound-core`**, the shared Hub repository synced into downstream spoke projects via `.agents/core.lock` and `just sync-core`. For full JSON map schemas, alignment state contracts, and harness quirks, read `docs/AGENT_GUIDE.md` on demand.
 
-## Commands (Deterministic Tier-1)
+## Deterministic Tier-1 Commands
 
-- `just check` — Run the full self-test suite (`tests/test_core.py`), validate `adapters/dsh/cordis.patch.yml` against local `dsh`, and verify all JSON/skill frontmatter.
+- `just check` — Full Hub gate: 9 unit test suites (`tests/test_core.py`), JSON validation, `just verify-alignment`, and live `dsh` patch check (`headless` + `web`).
+- `just verify-alignment` — Enforces Commodity → Model freshness (`STALE_HTML`, `STALE_XRAY`, `UNMAPPED_MODULE`, `BROKEN_LINK`, `ORPHAN_BADGE`). Pass `--strict` to also block unresolved `?`/`!` or active pins/shapes.
 - `just test` — Run Python unit tests (`python3 -m unittest discover -s tests -v`).
-- `just xray` — Generate `docs/harness-xray.html` inspecting this repo's harness topology.
+- `just xray` — Rebuild `docs/harness-xray.html` from live repo files.
+- `just index` — Rebuild static offline Workspace Atlas (`docs/index.html`).
+- `just maps` — Start local loopback server (`http://127.0.0.1:4173/`) for Visual Atlas + zero-copy-paste auto-save to `docs/alignment/`.
+- `just render-map <data.json> <out.html>` — Compile any Feynman Alignment Map JSON with `sourceSha256` stamp and Option D state hydration.
+- `just review-map <range> <out.html>` — Generate ground-truth Visual Change Review Map from a git range.
 - `just bootstrap <target_dir> <project_name>` — Day-0 bootstrap a new spoke repository pinned to this Hub.
-- `just smoke-dsh-patch` — Validate `adapters/dsh/cordis.patch.yml` via `dsh --profile headless --patch ... --dump-config`.
+- `just smoke-dsh-patch` — Validate `adapters/dsh/cordis.patch.yml` against installed `dsh` (`headless` + `web`).
 
 ## Directory Map
 
-- `skills/<name>/SKILL.md` — Universal AAIF skills copied into spoke repos as `.agents/skills/core-<name>/`. Keep each `SKILL.md` focused, high-altitude, and free of vendor lock-in.
-- `engine/` — Reusable Feynman Alignment Whiteboard (`feynman-map-engine.html`) and JSON-to-HTML compiler (`render_map.py`).
-- `scripts/` — Zero-dependency Python 3 stdlib tools (`sync_core.py`, `verify_math.py`, `build_xray.py`, `handoff_dsh.py`, `bootstrap_project.py`).
-- `guards/` — Shell guards (`block-secrets.sh` for Antigravity `PreToolUse` + staged git checks; `compact-output.sh` for noisy test runners).
+- `skills/<name>/SKILL.md` — 9 universal AAIF skills copied into spokes as `.agents/skills/core-<name>/`. Always quote `description: "..."` (strict YAML required by `dsh`).
+- `engine/` — Reusable Feynman Alignment Whiteboard (`feynman-map-engine.html`) and compiler (`render_map.py`).
+- `scripts/` — Zero-dependency Python 3 stdlib tooling (`bootstrap_project.py`, `sync_core.py`, `verify_math.py`, `verify_alignment.py`, `build_xray.py`, `build_arch.py`, `build_diff_map.py`, `build_index.py`, `map_server.py`, `handoff_dsh.py`).
+- `guards/` — Shell guards (`block-secrets.sh`, `compact-output.sh`).
 - `templates/` — Starter files stamped out by `bootstrap_project.py`.
-- `adapters/` — Thin harness-specific configs (`antigravity/`, `dsh/`). Never let harness-specific logic bleed into `skills/`.
-- `glossary.json` — Shared concept glossary injected into interactive visual specs and Harness X-Rays.
+- `adapters/` — Thin harness-specific configs (`antigravity/hooks.json`, `dsh/cordis.patch.yml`).
+- `docs/` — Human & agent guides (`USER_GUIDE.md`, `AGENT_GUIDE.md`), `architecture.map.json` + compiled `.html` maps, `reviews/`, and `alignment/*.state.json`.
+- `glossary.json` — Shared concept definitions injected into all visual maps.
+- `tests/test_core.py` — Tier-1 regression suite guarding every script, guard, strict YAML rule, link integrity, and engine invariant.
+
+## Execution & Handoff Lanes (Zero Vendor Lock-In)
+
+1. **In-Antigravity Fresh Subagent:** Spawn an isolated subagent (`Workspace: "branch"` or `"inherit"`, optionally a different model) reading ONLY the committed spec and `git diff`.
+2. **Direct Autonomous `dsh`:** Invoke headless `dsh` directly inside Seatbelt via `just handoff-dsh <spec> --auto` (`cordis.patch.yml` reuses saved credentials; launcher `--patch` MUST precede headless app-args).
+3. **Human-Assisted App / Web:** Open in `DeepSeek Harness.app` or `dsh web --patch ...`.
 
 ## Hard Invariants
 
-1. **Zero third-party Python dependencies:** Every script under `scripts/` and `engine/` must run on stock macOS/Linux Python 3 stdlib.
-2. **Dual-harness portability:** Skills under `skills/` must work identically in Antigravity and `dsh` without assuming proprietary tools.
-3. **Empirically validate before claiming green:** Run `just check` after every change; never modify `adapters/dsh/cordis.patch.yml` without passing `just smoke-dsh-patch`.
-4. **Two-Bucket discipline:** Only universal process/tooling belongs in `compound-core`. Project-specific domain rules belong in spoke repos.
-5. **Preserve `.agents/worktrees/` in `.gitignore`:** Never commit linked `dsh` worktrees.
+1. **Zero third-party Python dependencies:** Every script under `scripts/` and `engine/` runs on stock Python 3 stdlib.
+2. **Dual-harness portability:** Skills in `skills/` must work identically in Antigravity and `dsh` (quoted YAML descriptions, zero proprietary assumptions).
+3. **Bi-directional alignment freshness:** After editing `AGENTS.md`, skills, `justfile`, `engine/`, or any `.map.json`, always re-run affected map compilers (`just render-map`, `just xray`, `just index`) and verify `just check` exits `0`.
+4. **Zero-copy-paste human feedback:** When the user reviews via `just maps`, read `git status` / `docs/alignment/*.state.json` directly, promote resolved decisions into `"history"` (`H`) records, and bump `round` / `revision`.
+5. **Two-Bucket discipline & Git hygiene:** Keep only universal process/tooling here; never commit `.agents/worktrees/` or secrets.
