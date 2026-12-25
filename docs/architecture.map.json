@@ -352,6 +352,15 @@
           }
         },
         {
+          "id": "a4_inspector", "title": "Playwright Visual Inspector (`visual-inspector/`)", "tag": "2-Layer Browser Gate", "color": "var(--primary)", "kind": "leaf",
+          "body": "Audits any HTML UI, map, or prototype in real headless Chromium across `1440×900` & `1280×800` + Layer-2 autonomous state crawling.",
+          "detail": {
+            "what": "`visual-inspector/inspect.mjs` + `scripts/inspect_ui.py` + `skills/visual-inspect/SKILL.md` catches layout overflow, occluded/overlapping buttons, dead controls, and runtime console errors.",
+            "why": "Closes the browser test gap so agents empirically prove interactive UI changes work before handing off to humans.",
+            "how": "Run `just inspect-ui <file-or-dir>` from either `compound-core` or any synced spoke repo."
+          }
+        },
+        {
           "id": "a4_review_link", "title": "Live Example: v1.3.0 Change Review Map", "tag": "Linked Model", "color": "var(--success)", "kind": "linked",
           "href": "reviews/v1.3.0.review.html",
           "body": "Click to walk through the real `v1.2.2..v1.3.0` diff visually — complete with syntax-colored `+`/`-` hunks!"

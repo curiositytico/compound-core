@@ -4,7 +4,8 @@ You are working inside **`compound-core`**, the shared Hub repository synced int
 
 ## Deterministic Tier-1 Commands
 
-- `just check` — Full Hub gate: 9 unit test suites (`tests/test_core.py`), JSON validation, `just verify-alignment`, and live `dsh` patch check (`headless` + `web`).
+- `just check` — Full Hub gate: 12 unit test suites (`tests/test_core.py`, including live Chromium Playwright checks), JSON validation, `just verify-alignment`, and live `dsh` patch check (`headless` + `web`).
+- `just inspect-ui [target]` — Run the 2-layer Playwright Visual Inspector (`visual-inspector/`) in real headless Chromium (`1440×900` + `1280×800` layout, occlusion, overlaps, autonomous state crawl, dead controls).
 - `just verify-alignment` — Enforces Commodity → Model freshness (`STALE_HTML`, `STALE_XRAY`, `UNMAPPED_MODULE`, `BROKEN_LINK`, `ORPHAN_BADGE`). Pass `--strict` to also block unresolved `?`/`!` or active pins/shapes.
 - `just test` — Run Python unit tests (`python3 -m unittest discover -s tests -v`).
 - `just xray` — Rebuild `docs/harness-xray.html` from live repo files.
@@ -17,7 +18,8 @@ You are working inside **`compound-core`**, the shared Hub repository synced int
 
 ## Directory Map
 
-- `skills/<name>/SKILL.md` — 9 universal AAIF skills copied into spokes as `.agents/skills/core-<name>/`. Always quote `description: "..."` (strict YAML required by `dsh`).
+- `skills/<name>/SKILL.md` — 10 universal AAIF skills copied into spokes as `.agents/skills/core-<name>/`. Always quote `description: "..."` (strict YAML required by `dsh`).
+- `visual-inspector/` — Reusable 2-layer Playwright Visual Inspector (`inspect.mjs` + `lib/`) invoked via `scripts/inspect_ui.py` (`just inspect-ui`) from both Hub and synced spokes.
 - `engine/` — Reusable Feynman Alignment Whiteboard (`feynman-map-engine.html`) and compiler (`render_map.py`).
 - `scripts/` — Zero-dependency Python 3 stdlib tooling (`bootstrap_project.py`, `sync_core.py`, `verify_math.py`, `verify_alignment.py`, `build_xray.py`, `build_arch.py`, `build_diff_map.py`, `build_index.py`, `map_server.py`, `handoff_dsh.py`).
 - `guards/` — Shell guards (`block-secrets.sh`, `compact-output.sh`).

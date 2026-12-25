@@ -6,3 +6,7 @@ __pycache__/
 *.pyc
 .DS_Store
 .pytest_cache/
+
+# Node visual-inspector runtime & ephemeral reports
+node_modules/
+docs/inspection-report/

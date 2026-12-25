@@ -466,6 +466,103 @@ class CompoundCoreTests(unittest.TestCase):
             for kid in (arch_data.get("keystones") or {}):
                 self.assertIn(kid, attached_k, f"Orphan keystone '{kid}' not attached to any episode in build_arch.py!")
 
+    def test_visual_inspector_passes_clean_page_and_catches_real_defects(self) -> None:
+        """Tier-1 Chromium gate: verify inspect_ui.py passes clean UI and catches overlaps, dead buttons & JS errors."""
+        pw_installed = (CORE / "visual-inspector/node_modules/playwright-core").is_dir()
+        if not pw_installed:
+            self.skipTest("playwright-core not installed in visual-inspector/node_modules")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            # 1. Clean interactive page -> MUST exit 0 (PASS)
+            good_html = root / "clean.html"
+            good_html.write_text(
+                "<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Clean</title>"
+                "<style>body{font-family:system-ui;padding:24px;margin:0}button{padding:10px 16px;margin-right:12px}</style>"
+                "</head><body><h1>Clean Interactive Surface</h1><p id='status'>Initial state ready</p>"
+                "<button id='btn1' onclick=\"document.getElementById('status').textContent='Updated state OK'\">Update Status</button>"
+                "</body></html>",
+                encoding="utf-8",
+            )
+            good_out = root / "report-good"
+            r_good = subprocess.run([
+                sys.executable, str(CORE / "scripts/inspect_ui.py"),
+                "--repo", str(CORE), "--target", str(good_html), "--out", str(good_out), "--max-clicks", "15",
+            ], capture_output=True, text=True)
+            self.assertEqual(r_good.returncode, 0, r_good.stdout + r_good.stderr)
+            good_rep = json.loads((good_out / "report.json").read_text(encoding="utf-8"))
+            self.assertEqual(good_rep["overallStatus"], "PASS")
+            self.assertEqual(good_rep["crawlSummary"]["totalDeadControls"], 0)
+
+            # 2. Broken page (overlapping buttons + dead no-op button + JS ReferenceError) -> MUST exit 1 (FAIL)
+            bad_html = root / "broken.html"
+            bad_html.write_text(
+                "<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Broken</title>"
+                "<style>body{margin:0;padding:24px}.overlap{position:fixed;top:40px;left:40px;width:140px;height:44px}</style>"
+                "</head><body><h1>Broken UI</h1>"
+                "<button class='overlap' id='b1'>First</button>"
+                "<button class='overlap' id='b2'>Second</button>"
+                "<button id='deadBtn' style='margin-top:100px;padding:10px 16px'>Dead Button</button>"
+                "<script>window.addEventListener('load',()=>{ nonExistentFn(); });</script>"
+                "</body></html>",
+                encoding="utf-8",
+            )
+            bad_out = root / "report-bad"
+            r_bad = subprocess.run([
+                sys.executable, str(CORE / "scripts/inspect_ui.py"),
+                "--repo", str(CORE), "--target", str(bad_html), "--out", str(bad_out), "--max-clicks", "15",
+            ], capture_output=True, text=True)
+            self.assertEqual(r_bad.returncode, 1, "Broken UI must fail Visual Inspector!")
+            bad_rep = json.loads((bad_out / "report.json").read_text(encoding="utf-8"))
+            self.assertEqual(bad_rep["overallStatus"], "FAIL")
+            target = bad_rep["targets"][0]
+            self.assertGreater(len(target["layoutAudits"][0]["overlappingButtons"]), 0)
+            self.assertGreater(len(target["errors"]["pageErrors"]), 0)
+            self.assertGreater(len(target["crawl"]["deadControls"]), 0)
+
+    def test_sync_core_distributes_visual_inspector_and_runs_from_spoke(self) -> None:
+        """Verify spokes receive core-visual-inspect + visual-inspector/ and run inspect_ui.py via Hub playwright-core."""
+        with tempfile.TemporaryDirectory() as tmp:
+            spoke = Path(tmp) / "spoke-ui"
+            subprocess.check_call([
+                sys.executable, str(CORE / "scripts/bootstrap_project.py"),
+                "--core", str(CORE), "--target", str(spoke), "--name", "Spoke UI",
+            ], stdout=subprocess.DEVNULL)
+
+            self.assertTrue((spoke / ".agents/skills/core-visual-inspect/SKILL.md").is_file())
+            self.assertTrue((spoke / ".agents/core-tools/scripts/inspect_ui.py").is_file())
+            self.assertTrue((spoke / ".agents/core-tools/visual-inspector/inspect.mjs").is_file())
+            # node_modules must NOT be copied into spokes (resolved cleanly via core.lock!)
+            self.assertFalse((spoke / ".agents/core-tools/visual-inspector/node_modules").exists())
+            self.assertIn("inspect-ui", (spoke / "justfile").read_text(encoding="utf-8"))
+
+            if (CORE / "visual-inspector/node_modules/playwright-core").is_dir():
+                sample = spoke / "sample.html"
+                sample.write_text(
+                    "<!doctype html><html><body><h1>Spoke Check</h1><p id='o'>ok</p>"
+                    "<button onclick=\"document.getElementById('o').textContent='done'\">Click Me</button></body></html>",
+                    encoding="utf-8",
+                )
+                r = subprocess.run([
+                    sys.executable, str(spoke / ".agents/core-tools/scripts/inspect_ui.py"),
+                    "--repo", str(spoke), "--target", str(sample), "--out", str(spoke / "rep"), "--max-clicks", "10",
+                ], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_visual_inspector_layer1_on_compiled_feynman_map(self) -> None:
+        """Empirically verify a real compiled Feynman Alignment Map passes Layer-1 Chromium layout & error checks."""
+        if not (CORE / "visual-inspector/node_modules/playwright-core").is_dir():
+            self.skipTest("playwright-core not installed in visual-inspector/node_modules")
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "map-rep"
+            r = subprocess.run([
+                sys.executable, str(CORE / "scripts/inspect_ui.py"),
+                "--repo", str(CORE), "--target", str(CORE / "docs/architecture.html"),
+                "--out", str(out_dir), "--no-crawl", "--offline",
+            ], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

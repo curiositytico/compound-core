@@ -46,6 +46,10 @@ review-map range="HEAD~1..HEAD" out="docs/reviews/latest.review.html":
 verify-alignment *args:
     python3 scripts/verify_alignment.py --repo . --core . {{args}}
 
+# Run 2-layer Playwright Visual Inspector on any HTML map, prototype, or URL
+inspect-ui target="docs/architecture.html" out="docs/inspection-report" max_clicks="90":
+    python3 scripts/inspect_ui.py --repo . --target "{{target}}" --out "{{out}}" --max-clicks "{{max_clicks}}"
+
 # Compile static offline Alignment Atlas (docs/index.html)
 index:
     python3 scripts/build_index.py --root .. --out docs/index.html

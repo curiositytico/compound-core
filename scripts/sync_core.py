@@ -41,7 +41,12 @@ def dir_digest(root: Path) -> dict[str, str]:
     if not root.exists():
         return digests
     for p in sorted(root.rglob("*")):
-        if p.is_file() and "__pycache__" not in p.parts and not p.name.endswith(".pyc"):
+        if (
+            p.is_file()
+            and "__pycache__" not in p.parts
+            and "node_modules" not in p.parts
+            and not p.name.endswith(".pyc")
+        ):
             rel = p.relative_to(root).as_posix()
             digests[rel] = sha256_file(p)
     return digests
@@ -107,13 +112,13 @@ def copy_core_tools(core_path: Path, repo: Path) -> dict[str, str]:
         shutil.rmtree(tools_dir)
     tools_dir.mkdir(parents=True, exist_ok=True)
 
-    for subdir in ("scripts", "guards", "engine"):
+    for subdir in ("scripts", "guards", "engine", "visual-inspector"):
         src = core_path / subdir
         if src.is_dir():
             shutil.copytree(
                 src,
                 tools_dir / subdir,
-                ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"),
+                ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store", "node_modules", "inspection-report"),
             )
 
     # Copy shared glossary and dsh patch overlay for offline spoke usage

@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 
 PAYLOAD_RE = re.compile(r"const INJECTED_PAYLOAD = (\{.*?\});\s*\n", re.DOTALL)
-TRACKED_MODULE_DIRS = ("crates", "src", "web", "scripts", "engine", "skills", "guards", "templates", "adapters", "tests")
+TRACKED_MODULE_DIRS = ("crates", "src", "web", "scripts", "engine", "skills", "guards", "templates", "adapters", "tests", "visual-inspector")
 
 
 def load_module(path: Path, mod_name: str):

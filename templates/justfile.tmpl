@@ -12,6 +12,10 @@ check: verify-math verify-alignment check-secrets
 verify-alignment *args:
     python3 .agents/core-tools/scripts/verify_alignment.py --repo . {{args}}
 
+# Run 2-layer Playwright Visual Inspector on any HTML UI, map, or live URL
+inspect-ui target="docs/architecture.html" out="docs/inspection-report" max_clicks="90":
+    python3 .agents/core-tools/scripts/inspect_ui.py --repo . --target "{{target}}" --out "{{out}}" --max-clicks "{{max_clicks}}"
+
 # Verify math across Markdown tables/assertions, CSVs, and XLSX spreadsheets
 verify-math path="docs":
     python3 .agents/core-tools/scripts/verify_math.py "{{path}}"
