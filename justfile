@@ -50,6 +50,10 @@ verify-alignment *args:
 inspect-ui target="docs/architecture.html" out="docs/inspection-report" max_clicks="90":
     python3 scripts/inspect_ui.py --repo . --target "{{target}}" --out "{{out}}" --max-clicks "{{max_clicks}}"
 
+# Aggregate Human-AI Alignment & Steering Telemetry scorecard from docs/alignment/
+telemetry *args:
+    python3 scripts/telemetry_digest.py --repo . {{args}}
+
 # Compile static offline Alignment Atlas (docs/index.html)
 index:
     python3 scripts/build_index.py --root .. --out docs/index.html
@@ -61,3 +65,7 @@ maps port="4173" open_path="":
 # Day-0 bootstrap a new spoke repository pinned to this compound-core
 bootstrap target_dir project_name:
     python3 scripts/bootstrap_project.py --core . --target "{{target_dir}}" --name "{{project_name}}"
+
+# Safely onboard an existing folder or Git repository without overwriting README.md, AGENTS.md, or justfile
+onboard target_dir project_name="":
+    python3 scripts/bootstrap_project.py --core . --target "{{target_dir}}" --name "{{project_name}}" --onboard

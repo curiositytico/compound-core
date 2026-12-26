@@ -5,16 +5,22 @@ description: "Create right-sized specs and interactive Feynman Alignment Whitebo
 
 # Spec & Visual Alignment (`core-spec-visual`)
 
-Use this skill during **Stage 1 (Frame)** to align human and AI mental models before writing code, deep research, or long-form documents.
+Use this skill during **Stage 1 (Frame)** to align human and AI mental models before writing code, deep research, or long-form documents. Visual maps exist strictly as **high-leverage checkpoint artifacts**, never as a turn-by-turn browser replacement for chat.
+
+## 0. Pre-Execution 5-Point Alignment Brief (Fast Chat Gate)
+
+Before launching non-trivial implementation or mutating multiple files, present a concise **5-Point Alignment Brief** in normal chat:
+1. **Understood Goal & Consumer:** What problem we are solving and who consumes the output.
+2. **Station Plan & Harness/Model Split:** Ordered stations (`Frame → Explore → Produce → Verify`) + which lane/model executes each station (e.g., Antigravity vs. `dsh --auto` vs. fresh auditor subagent; single-threaded vs. frozen seam).
+3. **Verification Oracle:** Exact deterministic Tier-1 commands (`just check`, `just verify-math`, `just inspect-ui`) + fresh-context critique that define `PASS`.
+4. **Key Assumptions & Risks:** Any unverified assumptions (retire via `core-empirical-spike` first!) or non-goals.
+5. **Output Commodity:** Exact deliverable shape (code branch, ADR/research ledger, spreadsheet/memo, or visual map).
 
 ## 1. Choose the Right Spec Depth
 
-- **Light Spec (~20–40 lines Markdown):** Use for routine features in well-understood domains. Include:
-  1. **Goal & Consumer**
-  2. **Non-Goals & Hard Boundaries**
-  3. **Invariants & Frozen Interface Seam** *(explicitly state `SINGLE-THREADED` or freeze exact schemas/traits to unlock parallel worktrees)*
-  4. **Default-FAIL Acceptance Criteria**
-- **Feynman Alignment Map (Interactive HTML):** Use for new architectures, unfamiliar domains, cross-module handoffs, or complex multi-stage plans.
+- **Chat Brief Only:** Trivial 1-file fixes or direct questions where all 5 points above are unambiguous.
+- **Light Spec (~20–40 lines Markdown):** Routine features in well-understood domains (`docs/specs/NNN.md`), capturing Goal, Station/Model Plan, Non-Goals, **Invariants & Frozen Interface Seam**, and **Default-FAIL Acceptance Criteria**.
+- **Feynman Alignment Map (Interactive HTML Checkpoint):** New architectures, unfamiliar domains, cross-module handoffs, or multi-stage designs where spatial zoom and `?`/`!` review eliminate comprehension debt.
 
 ## 2. Building an Interactive Feynman Alignment Map
 
@@ -28,6 +34,10 @@ Use this skill during **Stage 1 (Frame)** to align human and AI mental models be
    - `questions` (`?` open design decisions with clean IDs like `q1`, `q2` and `context`, `extended`, `recommendation`, `why`)
    - `keystones` (`!` critical invariants with clean IDs like `k1`, `k2` and `summary`, `why`, `breaks`)
    - `history` (`H` calm decision audit trail records: `id`, `ep`, `title`, `version`, `date`, `reviewer`, `decision`, `fix`, optional `diffHref`) — promote applied human decisions & fixes here so future agents and humans always know *why* a choice was made.
+   - **Three Empirical Visual Hygiene Laws:**
+     1. **Bounded Screen Density (`<= 4` focal cards per view):** Never dump walls of cards onto a single zoom level; group deeper items into L1/L2 `container` cards or `detail` popovers.
+     2. **Honest Click Affordances:** Never wire two separate buttons/regions on a card to open the exact same popover or view.
+     3. **Course-Correction Lineage (`H`):** Whenever human feedback rejects or pivots away from an approach, record *why* it was rejected in `"history"` (`H`) so future sessions never repeat the detour.
    - **Self-Explanatory Prose Rule:** Never leak opaque internal chat IDs like `(Q1)` or `(Q2)` into map text; use plain domain terms linked to glossary chips (e.g., `[[frozen-seam|Frozen Interface Seam]]`).
    - Inline `[[glossary-id|Label]]` chips for domain concepts
 2. Compile into a self-contained offline HTML map via `compound-core/engine/render_map.py` (or `.agents/core-tools/engine/render_map.py`):

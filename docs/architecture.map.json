@@ -1,12 +1,12 @@
 {
   "mapId": "compound-core-architecture",
   "round": 2,
-  "revision": "v1.5.0-r2",
+  "revision": "v1.8.0-r2",
   "changelog": [
-    "Replaced opaque `(Q2)` jargon with clickable `Frozen Interface Seam` glossary chips (Pin #1 & Pin #2)",
-    "Fixed cross-repo links (`../../smoke-test-demo/...`) + added Tier-1 link-existence test so broken links cannot ship (Pin #3)",
-    "Anchored return-loop pill directly on exact cubic Bezier curve midpoint (`t=0.5`) (Shape S1)",
-    "Added calm `H1–H3` Decision History badges, Cross-Map Pending Roll-Up strip, and Zero-Copy-Paste Git Auto-Save (`just maps`)"
+    "Promoted 2-layer Playwright Visual Inspector (`visual-inspector/` + `just inspect-ui`) and Steering Telemetry Scorecard (`scripts/telemetry_digest.py` + `just telemetry`)",
+    "Added non-destructive existing-repo onboarding (`just onboard` / `bootstrap_project.py --onboard`) and single-pass `sync_core.py` self-delegation",
+    "Encoded Pre-Execution 5-Point Alignment Brief + 3 Visual Hygiene Laws (`H4`: keep visual maps strictly as high-leverage checkpoints, archiving turn-by-turn UI chat experiments)",
+    "Added calm `H1–H4` Decision History badges, Cross-Map Pending Roll-Up strip, and Zero-Copy-Paste Git Auto-Save (`just maps`)"
   ],
   "kicker": "Living System Architecture · Digital Commodity Lifecycle",
   "title": "compound-core — System Architecture & Commodity Flow",
@@ -92,6 +92,16 @@
       "reviewer": "Maintainer",
       "decision": "Persist review decisions, pins, shapes, and telemetry directly into Git (`docs/alignment/<mapId>.state.json`) via zero-dep `just maps` with offline `file://` hydration fallback and aggregated multi-map export.",
       "fix": "Built `scripts/map_server.py`, upgraded `render_map.py` build-time hydration, and added cross-map pending roll-ups + `H` history pills to `feynman-map-engine.html`."
+    },
+    "h4": {
+      "id": "h4",
+      "ep": 4,
+      "title": "Visual Maps as Checkpoints (Not Turn-by-Turn Chat UI) + Steering Telemetry",
+      "version": "v1.8.0",
+      "date": "2026-12-25",
+      "reviewer": "Maintainer",
+      "decision": "Archive turn-by-turn browser co-solving UI experiments (`archive/ui-experiments-2026-12/`) and keep visual maps strictly as high-leverage stage checkpoints, paired with a fast 5-Point Chat Brief, Playwright Visual Inspector, `--onboard`, and `just telemetry`.",
+      "fix": "Added `scripts/telemetry_digest.py`, `bootstrap_project.py --onboard`, single-pass `sync_core.py` self-delegation, 5-Point Alignment Brief & 3 Visual Hygiene Laws in `core-spec-visual`, and 14 Tier-1 test suites."
     }
   },
   "episodes": [
@@ -373,19 +383,28 @@
       "subtitle": "How learnings from any project safely upgrade the entire factory.",
       "cards": [
         {
-          "id": "a5_sync", "title": "Hub → Spoke Distribution (`sync_core.py` + `bootstrap_project.py`)", "tag": "Pinned Core Sync", "color": "var(--primary)", "kind": "leaf", "historyId": "h3",
-          "body": "Copies pinned `core-*` skills & tools with SHA-256 drift detection (`.agents/core.lock`) plus optional `dev-link` toggle.",
+          "id": "a5_sync", "title": "Hub → Spoke Distribution (`sync_core.py` + `bootstrap_project.py`)", "tag": "Bootstrap + Onboard", "color": "var(--primary)", "kind": "leaf", "historyId": "h3",
+          "body": "Bootstraps new repos or non-destructively `--onboard`s existing repos; syncs pinned `core-*` skills & tools with SHA-256 drift detection.",
           "detail": {
-            "what": "Bootstraps new repos in 5 seconds and synchronizes tagged `compound-core` releases into all active spokes without touching local skills.",
+            "what": "Bootstraps greenfield repos (`just bootstrap`) or safely onboards existing Git repos (`just onboard`), and self-delegates `just sync-core` to the latest Hub sync script.",
             "why": "Guarantees reproducible, offline-safe project setups while enabling 1-command Hub upgrades (`just sync-core`).",
-            "how": "Run `just bootstrap <dir> <name>` (new repo) or `just sync-core` / `just core-status` (existing spoke)."
+            "how": "Run `just bootstrap <dir> <name>`, `just onboard <dir>`, or `just sync-core` / `just core-status`."
           }
         },
         {
-          "id": "a5_tests", "title": "Core Self-Test Suite (`tests/test_core.py`)", "tag": "6 Tier-1 Test Suites", "color": "var(--success)", "kind": "leaf",
-          "body": "Guards math verification, bootstrap/sync drift, max-3× handoff caps, secret hook contracts, strict YAML frontmatter, diff/arch builders, and engine invariants.",
+          "id": "a5_telemetry", "title": "Steering Telemetry Scorecard (`telemetry_digest.py`)", "tag": "Stage 5 Metrics", "color": "var(--warning)", "kind": "leaf", "historyId": "h4",
+          "body": "Aggregates Rounds-to-Lock, recommendation override rates, pin/shape steering counts, dwell time, revisit loops, and glossary hotspots.",
           "detail": {
-            "what": "Every real bug discovered during our sessions (`dsh` strict YAML, `--patch` flag order, Chrome Tailwind URL, modal z-index, stale localStorage) is now permanently locked down as a Tier-1 unit test.",
+            "what": "Zero-dependency stdlib analyzer (`scripts/telemetry_digest.py`) scanning `docs/alignment/*.state.json` and compiled maps into Markdown or `--json` scorecards.",
+            "why": "Makes human steering friction measurable so Stage 5 (`core-compound-reflect`) upgrades rules, defaults, and Tier-1 oracles based on real usage data.",
+            "how": "Run `just telemetry` (or `just telemetry --json`) inside any repo."
+          }
+        },
+        {
+          "id": "a5_tests", "title": "Core Self-Test Suite (`tests/test_core.py`)", "tag": "14 Tier-1 Test Suites", "color": "var(--success)", "kind": "leaf",
+          "body": "Guards math verification, bootstrap/onboard/sync drift, max-3× handoff caps, Playwright Chromium UI checks, telemetry scorecards, and alignment gates.",
+          "detail": {
+            "what": "Every real bug and architectural invariant discovered across our sessions (`dsh` strict YAML, `--patch` flag order, Chromium layout/dead-button checks, alignment freshness, telemetry, `--onboard`) is locked down as a Tier-1 unit test.",
             "why": "Ensures `compound-core` only ever moves forward — zero regressions across versions.",
             "how": "Run `just check` inside `compound-core` before tagging any new release."
           }

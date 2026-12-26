@@ -9,9 +9,10 @@ Run this 5–10 minute ritual after shipping any meaningful feature, investigati
 
 ## 1. Dual-Telemetry Forensics
 
-Inspect **both** execution and human alignment telemetry:
+Inspect **both** machine execution and human steering telemetry:
 - **Machine Telemetry (`dsh web` Trajectory View / build logs):** Where did agents loop, burn tokens on verbose logs, or hit ambiguous specs?
-- **Human Alignment Telemetry (Whiteboard Telemetry Digest):** Which concepts triggered repeated glossary lookups, revisit loops, disagreement pins, or `👍` likes?
+- **Human Steering Telemetry (`just telemetry` / `scripts/telemetry_digest.py`):** Run `just telemetry` to inspect **Rounds-to-Lock**, **Recommendation Override Rate** (`accepted` vs. `custom`), **Pin/Shape Steering Count**, **Dwell & Revisit Loops**, and **Glossary Lookup Hotspots** across `docs/alignment/*.state.json`.
+- **Oracle Catch Ratio:** For every defect found during the cycle, ask: *Did a deterministic Tier-1 oracle catch it at 0 tokens, or did human eyeballs have to catch it?* Every human eyeball catch is a prime candidate for a new Tier-1 test or verifier check.
 
 ## 2. Apply the Two-Bucket Filter
 

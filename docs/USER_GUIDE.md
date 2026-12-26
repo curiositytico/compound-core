@@ -12,14 +12,19 @@ A practical, step-by-step guide to building enterprise-quality **Software (Track
 
 ---
 
-## 2. Starting a New Project (Day-0 Bootstrap — ~5 Seconds)
+## 2. Starting a New Project or Onboarding an Existing Repo (~5 Seconds)
 
-1. **Bootstrap the repo from `compound-core`:**
+1. **Bootstrap a greenfield repo OR onboard an existing repo from `compound-core`:**
    ```bash
    cd ~/work/compound-workflow/compound-core
+
+   # Option A — Brand-new project:
    just bootstrap ~/work/<my-project> <my-project>
+
+   # Option B — Existing Git repository (preserves existing README.md, AGENTS.md, justfile & .gitignore):
+   just onboard ~/work/<existing-repo>
    ```
-   This initializes Git (`main`), ignores `.agents/worktrees/`, pins `.agents/core.lock`, copies all 9 `core-*` skills + 16 zero-dependency tools, creates a lean `AGENTS.md` and `justfile`, wires `.agents/hooks.json`, and builds an initial `docs/harness-xray.html`.
+   Bootstrap initializes Git (`main`), ignores `.agents/worktrees/`, pins `.agents/core.lock`, copies all 10 `core-*` skills + zero-dependency tools, creates a lean `AGENTS.md` and `justfile` (or preserves existing ones in `onboard` mode), wires `.agents/hooks.json`, and builds `docs/harness-xray.html` (plus `docs/architecture.html` when onboarding existing code).
 
 2. **Add the folder as a Project in the Antigravity App:**
    - Open the left sidebar (`◫`) → **Projects** → **New Project (`+`)** → **Add Folder** → select `~/work/<my-project>`.
@@ -40,8 +45,9 @@ Use standalone for research briefs, OR before writing a risky Software Spec or d
 
 ### Track B — Software Engineering (`Antigravity ⇄ Git ⇄ dsh`)
 1. **Stage 1 · Frame & Align:**
+   - Before non-trivial builds, your agent first gives a concise **5-Point Alignment Brief** right in chat (*Understood Goal, Station & Harness/Model Split, Verification Oracle, Risks/Assumptions, Output Commodity*).
    - Small/routine task → ask for a **Light Spec** (`docs/specs/NNN.md`, ~25 lines).
-   - Complex architecture or cross-module feature → say: *"Use `core-spec-visual` to design `docs/specs/NNN.md` and an interactive Feynman Alignment Map."*
+   - Complex architecture or cross-module feature → say: *"Use `core-spec-visual` to design `docs/specs/NNN.md` and an interactive Feynman Alignment Map."* (Visual maps are used strictly as high-leverage checkpoints, never for turn-by-turn chat ping-pong.)
    - Launch `just maps` (or let Antigravity start it), open `http://127.0.0.1:4173/`, resolve `?` decisions and `!` keystones, drop pins/shapes wherever anything is unclear, then tell the agent: *"Read my saved feedback from `docs/alignment/` and apply it."*
    - Commit the aligned spec to Git.
 2. **Stage 3 · Produce (Pick Any of 3 Zero-Lock-In Execution Lanes):**
@@ -84,8 +90,8 @@ Run `just maps` from any repo (or `compound-core`) and open **http://127.0.0.1:4
 ## 5. Stage 5 — Compounding & Upgrading `compound-core`
 
 After shipping a meaningful cycle:
-1. Ask an agent: *"Run `core-compound-reflect` on this session."*
-2. Inspect both `dsh web` Trajectory View (machine waste/loops) and `docs/alignment/*.state.json` telemetry (dwell time, revisit loops, glossary hotspots).
+1. Run **`just telemetry`** (or ask an agent: *"Run `core-compound-reflect` on this session."*).
+2. Inspect both `dsh web` Trajectory View (machine waste/loops), **`just telemetry`** (Rounds-to-Lock, recommendation override rate, pin/shape steering loops, glossary hotspots), and your **Oracle Catch Ratio** (converting any human-caught bug into a new deterministic Tier-1 test or `just inspect-ui` check).
 3. If an upgrade belongs in **`compound-core`**:
    - Open `compound-core`, make the fix, and **add a Tier-1 test** in `tests/test_core.py`.
    - Rebuild any affected maps (`just render-map ...`, `just xray`, `just index`).

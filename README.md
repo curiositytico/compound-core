@@ -21,30 +21,33 @@ All four views compile through one reusable zero-build HTML engine (`engine/feyn
 | **3. Change Review** *(Before Merge)* | `docs/reviews/<ref>.review.html` | `build_diff_map.py` + `core-change-review` | Review exact syntax-colored `+`/`-` diff hunks across layers with committed human sign-off |
 | **4. Harness X-Ray** *(Meta View)* | `docs/harness-xray.html` | `build_xray.py` + `core-harness-xray` | Audit `AGENTS.md` byte budgets, synced vs. local skills, `just` recipes, hooks & worktree hygiene |
 
-### 2. The 9 Universal Portable AAIF Skills (`skills/`)
+### 2. The 10 Universal Portable AAIF Skills (`skills/`)
 Copied into spoke repositories as `.agents/skills/core-*` via `just sync-core` (all strictly quoted YAML frontmatter verified by Tier-1 tests for `dsh` + Antigravity parity):
 
 | Skill (`core-*`) | Stage / Role |
 | :--- | :--- |
-| `core-project-bootstrap` | Playbook 0 — Day-0 repository setup & `sync-core` / `dev-link-core` workflow |
+| `core-project-bootstrap` | Playbook 0 — Day-0 greenfield setup (`just bootstrap`), existing-repo onboarding (`just onboard`) & `sync-core` |
 | `core-empirical-spike` | Track A — Live validation scripts, CLI/API checks & primary-source fact ledgers |
-| `core-spec-visual` | Stage 1 — Right-sized specs, Feynman Alignment Maps, `H` History & `docs/alignment/` feedback ingestion |
+| `core-spec-visual` | Stage 1 — 5-Point Chat Brief, right-sized specs, Feynman Alignment Maps, 3 Visual Hygiene Laws & `H` History |
 | `core-arch-map` | System View — Hybrid deterministic + semantic Living Architecture Maps |
 | `core-math-audit` | Track C — Deterministic `.xlsx`, `.csv`, and `.md` quantitative verification |
+| `core-visual-inspect` | Stage 4 — 2-layer Playwright headless Chromium UI verification (`just inspect-ui`) |
 | `core-adversarial-review` | Stage 4 — Fresh-context Software Audit (3 lanes, max 3× loop), Research Skeptic & 3-Persona Prose Critique |
 | `core-change-review` | Stage 4 — Hybrid ground-truth Git diff hunks + visual merge sign-off under `docs/reviews/` |
 | `core-harness-xray` | Observability — Auditing `AGENTS.md` budgets, skills & deterministic gates visually |
-| `core-compound-reflect` | Stage 5 — Dual-telemetry forensics (`dsh` Trajectory + Whiteboard Digest) → Two-Bucket promotion |
+| `core-compound-reflect` | Stage 5 — Dual-telemetry forensics (`dsh` Trajectory + `just telemetry` + Oracle Catch Ratio) → Two-Bucket promotion |
 
-### 3. Zero-Dependency Python 3 Stdlib Tooling (`scripts/`, `engine/`, `guards/`)
-Every tool runs on stock macOS/Linux Python 3 with **zero third-party pip packages**:
+### 3. Zero-Dependency Python 3 Stdlib Tooling (`scripts/`, `engine/`, `guards/`, `visual-inspector/`)
+Every Python tool runs on stock macOS/Linux Python 3 with **zero third-party pip packages** (and `visual-inspector/` shares a single `playwright-core` install across all spokes via `.agents/core.lock`):
 
 | Component | Purpose |
 | :--- | :--- |
-| `scripts/bootstrap_project.py` | Stamps a fresh dual-harness spoke repo in ~5 seconds |
-| `scripts/sync_core.py` | Pinned copy sync with SHA-256 lock (`.agents/core.lock`), drift detection & temporary `dev-link` mode |
+| `scripts/bootstrap_project.py` | Stamps a fresh dual-harness spoke repo in ~5s (`just bootstrap`) or non-destructively onboards an existing repo (`just onboard` / `--onboard`) |
+| `scripts/sync_core.py` | Pinned copy sync with SHA-256 lock (`.agents/core.lock`), single-pass Hub self-delegation, drift detection & `dev-link` mode |
 | `scripts/verify_math.py` | Deterministic math verifier for `.xlsx` (OOXML XML), `.csv`, and `.md` pipe tables + safe-AST `<!-- math-check: ... -->` |
 | `scripts/verify_alignment.py` | Bi-directional Tier-1 gate (`STALE_HTML`, `STALE_XRAY`, `UNMAPPED_MODULE`, `BROKEN_LINK`, `ORPHAN_BADGE` + `--strict` `UNRESOLVED_ALIGNMENT` & `UNADDRESSED_FEEDBACK`) |
+| `scripts/inspect_ui.py` + `visual-inspector/` | 2-layer Playwright headless Chromium verifier (`1440×900` + `1280×800` layout/occlusion/overlaps + autonomous state crawl & dead-control audit) |
+| `scripts/telemetry_digest.py` | Stage-5 Human-AI Alignment & Steering Telemetry scorecard (`just telemetry` / `--json`) across `docs/alignment/*.state.json` |
 | `scripts/build_xray.py` | Scans live `AGENTS.md`, skills, hooks, `.gitignore` & `justfile` recipes into `docs/harness-xray.html` |
 | `scripts/build_arch.py` | Deterministic repo module scanner + sibling map auto-linker |
 | `scripts/build_diff_map.py` | Deterministic `git diff` extractor + Visual Change Review Map compiler |
@@ -65,14 +68,17 @@ Only ~10–15% of the system is harness-specific:
 ## Hub Commands (`justfile`)
 
 ```bash
-just check                                       # 9/9 unit tests + JSON check + verify-alignment + dsh patch validation
+just check                                       # 14/14 unit tests + JSON check + verify-alignment + dsh patch validation
 just verify-alignment --strict                   # Also enforce zero unresolved ?/! or active pins/shapes
+just inspect-ui [target]                         # Run 2-layer Playwright headless Chromium visual & state crawler audit
+just telemetry                                   # Print Stage-5 Human-AI Alignment & Steering Telemetry scorecard
 just xray                                        # Rebuild docs/harness-xray.html
 just index                                       # Rebuild offline docs/index.html Atlas
 just maps                                        # Launch live Visual Atlas & Git Sync Server at http://127.0.0.1:4173/
 just render-map <data.json> <out.html>           # Compile any Feynman Alignment Map JSON
 just review-map <range> <out.html>               # Generate deterministic Visual Change Review Map from git diff
 just bootstrap /path/to/new-repo my-project      # Day-0 bootstrap a new spoke repository
+just onboard /path/to/existing-repo [name]       # Safely onboard an existing Git repository without overwriting files
 ```
 
 ---

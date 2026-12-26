@@ -35,10 +35,8 @@ def resolve_inspector(repo: Path) -> tuple[Path, Path | None]:
             core_raw = json.loads(lock_file.read_text(encoding="utf-8")).get("core_path")
             if core_raw:
                 pw_candidates.append(Path(core_raw) / "visual-inspector")
-                pw_candidates.append(Path(core_raw).parent / "tools/visual-inspector")
         except Exception:  # noqa: BLE001
             pass
-    pw_candidates.append(script_root.parent / "tools/visual-inspector")
 
     pw_dir = next((c for c in pw_candidates if (c / "node_modules/playwright-core").is_dir()), None)
     return inspector_dir, pw_dir

@@ -29,6 +29,7 @@ Pass `--no-crawl` for fast Layer-1-only checks (desktop `1440×900` + laptop `12
 2. **Layer 2 (Autonomous Exploratory State Crawler):**
    - Discovers clickable controls, respects open modal/drawer focus scopes (`[role='dialog'].open`), exercises form inputs and Light/Dark toggles, audits every newly reached sub-state, and flags dead/no-op controls.
 
-## Mandatory Visual Sign-Off Rule
+## Mandatory Visual Sign-Off & Hygiene Rules
 - Exit code `0` (`PASS`) is necessary, **not** sufficient on its own for high-craft UIs.
 - Always open at least 2 key screenshots from `<report-dir>/screenshots/` (e.g., default state + Light/open-sheet state) to visually verify typography, SVG label spacing, and polish before reporting done.
+- Enforce **Bounded Screen Density** (`<= 4` focal cards per view; push extra depth into progressive zoom/popovers) and **Honest Click Affordances** (never wire multiple buttons on one card to the exact same destination).

@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Day-0 Project Bootstrapper (Playbook 0).
+"""Day-0 Project Bootstrapper & Existing-Repo Onboarder (Playbook 0).
 
-Stamps out a clean spoke repository ready for BOTH Google Antigravity and
-DeepSeek Harness (dsh) in ~5 seconds:
-  1. Creates `.gitignore` with `.agents/worktrees/` pre-ignored
+Stamps out a clean greenfield spoke repository OR safely onboards an existing
+Git repository (`--onboard`) for BOTH Google Antigravity and DeepSeek Harness (dsh):
+  1. Ensures `.gitignore` ignores `.agents/worktrees/` (appends non-destructively in `--onboard`)
   2. Writes `.agents/core.lock` pinned to `compound-core`
   3. Stamps lean `AGENTS.md`, `justfile`, `.agents/hooks.json`, `docs/specs/`, `docs/adr/`
+     (in `--onboard` mode, NEVER overwrites existing `README.md`, `AGENTS.md`, `justfile`, or `.agents/hooks.json`)
   4. Runs `sync_core.py sync` to copy pinned `core-*` skills & tools
-  5. Runs `build_xray.py` to generate initial `docs/harness-xray.html`
-  6. Initializes Git (unless `--no-git`)
+  5. Runs `build_xray.py` (and `build_arch.py` when `--onboard` finds no existing architecture map)
+  6. Initializes Git (unless `--no-git` or `.git` already exists)
 """
 
 from __future__ import annotations
@@ -27,20 +28,7 @@ def render_template(src: Path, dst: Path, project_name: str) -> None:
     dst.write_text(content, encoding="utf-8")
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Bootstrap a new spoke repo pinned to compound-core.")
-    parser.add_argument("--core", type=Path, default=Path(__file__).resolve().parent.parent, help="Path to compound-core.")
-    parser.add_argument("--target", required=True, type=Path, help="Target directory for the new repository.")
-    parser.add_argument("--name", required=True, help="Human-readable project name.")
-    parser.add_argument("--no-git", action="store_true", help="Skip git init.")
-    args = parser.parse_args(argv)
-
-    core = args.core.resolve()
-    target = args.target.resolve()
-    target.mkdir(parents=True, exist_ok=True)
-
-    # 1. Git hygiene (.agents/worktrees/ MUST be ignored)
-    gitignore = target / ".gitignore"
+def ensure_worktree_gitignore(gitignore: Path) -> None:
     if not gitignore.exists():
         gitignore.write_text(
             "# dsh parallel worktrees (MUST NEVER be staged)\n"
@@ -49,6 +37,36 @@ def main(argv: list[str] | None = None) -> int:
             "__pycache__/\n*.pyc\n.DS_Store\ntarget/\nnode_modules/\n",
             encoding="utf-8",
         )
+        return
+
+    existing = gitignore.read_text(encoding="utf-8")
+    if ".agents/worktrees" not in existing:
+        sep = "" if existing.endswith("\n") or not existing else "\n"
+        gitignore.write_text(
+            f"{existing}{sep}\n# dsh parallel worktrees (MUST NEVER be staged)\n.agents/worktrees/\n",
+            encoding="utf-8",
+        )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Bootstrap a new spoke repo or onboard an existing repo to compound-core.")
+    parser.add_argument("--core", type=Path, default=Path(__file__).resolve().parent.parent, help="Path to compound-core.")
+    parser.add_argument("--target", required=True, type=Path, help="Target directory for the repository.")
+    parser.add_argument("--name", default="", help="Human-readable project name (defaults to folder name in --onboard mode).")
+    parser.add_argument("--onboard", action="store_true", help="Non-destructively onboard an existing folder/Git repository.")
+    parser.add_argument("--no-git", action="store_true", help="Skip git init.")
+    args = parser.parse_args(argv)
+
+    core = args.core.resolve()
+    target = args.target.resolve()
+    project_name = args.name.strip() or (target.name if args.onboard else "")
+    if not project_name:
+        parser.error("--name is required unless --onboard is set.")
+
+    target.mkdir(parents=True, exist_ok=True)
+
+    # 1. Git hygiene (.agents/worktrees/ MUST be ignored; existing lines preserved)
+    ensure_worktree_gitignore(target / ".gitignore")
 
     # 2. Core lock file
     lock_file = target / ".agents/core.lock"
@@ -59,9 +77,24 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     # 3. Lean AGENTS.md, universal justfile, Antigravity hooks.json, docs/ dirs
-    render_template(core / "templates/AGENTS.md.tmpl", target / "AGENTS.md", args.name)
-    render_template(core / "templates/justfile.tmpl", target / "justfile", args.name)
-    shutil.copy2(core / "adapters/antigravity/hooks.json", target / ".agents/hooks.json")
+    preserved: list[str] = []
+    agents_md = target / "AGENTS.md"
+    if args.onboard and agents_md.exists():
+        preserved.append("AGENTS.md")
+    else:
+        render_template(core / "templates/AGENTS.md.tmpl", agents_md, project_name)
+
+    justfile_path = target / "justfile"
+    if args.onboard and justfile_path.exists():
+        preserved.append("justfile")
+    else:
+        render_template(core / "templates/justfile.tmpl", justfile_path, project_name)
+
+    hooks_dst = target / ".agents/hooks.json"
+    if args.onboard and hooks_dst.exists():
+        preserved.append(".agents/hooks.json")
+    else:
+        shutil.copy2(core / "adapters/antigravity/hooks.json", hooks_dst)
 
     (target / "docs/specs").mkdir(parents=True, exist_ok=True)
     (target / "docs/adr").mkdir(parents=True, exist_ok=True)
@@ -79,19 +112,29 @@ def main(argv: list[str] | None = None) -> int:
         "sync",
     ])
 
-    # 5. Build live Repo Harness X-Ray
+    # 5. Build live Repo Harness X-Ray (+ deterministic Living Architecture Map when onboarding existing code)
     subprocess.check_call([
         sys.executable,
         str(target / ".agents/core-tools/scripts/build_xray.py"),
         "--repo", str(target),
         "--out", "docs/harness-xray.html",
     ])
+    if args.onboard and not (target / "docs/architecture.map.json").exists() and not (target / "docs/architecture.html").exists():
+        subprocess.check_call([
+            sys.executable,
+            str(target / ".agents/core-tools/scripts/build_arch.py"),
+            "--repo", str(target),
+            "--out", "docs/architecture.html",
+        ])
 
     # 6. Initialize Git repository if not already inside one
     if not args.no_git and not (target / ".git").exists():
         subprocess.check_call(["git", "init", "-b", "main", str(target)], stdout=subprocess.DEVNULL)
 
-    print(f"✓ Bootstrapped '{args.name}' at {target}")
+    verb = "Onboarded existing repo" if args.onboard else "Bootstrapped"
+    print(f"✓ {verb} '{project_name}' at {target}")
+    if preserved:
+        print(f"  Preserved existing file(s): {', '.join(preserved)}")
     print(f"  Next: cd {target} && just core-status && just check")
     return 0
 

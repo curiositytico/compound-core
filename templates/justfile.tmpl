@@ -16,6 +16,10 @@ verify-alignment *args:
 inspect-ui target="docs/architecture.html" out="docs/inspection-report" max_clicks="90":
     python3 .agents/core-tools/scripts/inspect_ui.py --repo . --target "{{target}}" --out "{{out}}" --max-clicks "{{max_clicks}}"
 
+# Aggregate Human-AI Alignment & Steering Telemetry scorecard from docs/alignment/
+telemetry *args:
+    python3 .agents/core-tools/scripts/telemetry_digest.py --repo . {{args}}
+
 # Verify math across Markdown tables/assertions, CSVs, and XLSX spreadsheets
 verify-math path="docs":
     python3 .agents/core-tools/scripts/verify_math.py "{{path}}"

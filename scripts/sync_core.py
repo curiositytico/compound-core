@@ -238,13 +238,26 @@ def cmd_status(repo: Path, core_override: Path | None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(description="Sync compound-core skills & tools into a spoke repo.")
     parser.add_argument("--repo", type=Path, default=Path("."), help="Target spoke repository root.")
     parser.add_argument("--core", type=Path, default=None, help="Optional override path to compound-core.")
+    parser.add_argument("--delegated", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("action", choices=["sync", "dev-link", "status"], help="Sync operation.")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw_argv)
 
     repo = args.repo.resolve()
+
+    # Self-bootstrapping delegation: if invoked from an older spoke copy during sync/dev-link,
+    # delegate once to the Hub's latest sync_core.py so new sync logic takes effect immediately.
+    if not args.delegated and args.action in ("sync", "dev-link") and (args.core or (repo / LOCK_REL).is_file()):
+        lock = load_lock(repo) if (repo / LOCK_REL).is_file() else {}
+        core_path = resolve_core_path(repo, lock, args.core)
+        hub_sync = (core_path / "scripts/sync_core.py").resolve()
+        self_path = Path(__file__).resolve()
+        if hub_sync.is_file() and hub_sync != self_path and sha256_file(hub_sync) != sha256_file(self_path):
+            return subprocess.call([sys.executable, str(hub_sync), "--delegated", *raw_argv])
+
     if args.action == "sync":
         return cmd_sync(repo, args.core)
     if args.action == "dev-link":

@@ -11,6 +11,7 @@ Lean control-plane map discovered natively by both **Google Antigravity** and **
 - `just core-status` — Inspect Core version pin, mode (`pinned-copy` vs `dev-link`), and drift.
 - `just verify-alignment` — Mechanically enforce Commodity → Model freshness (zero stale HTML, stale X-Ray, unmapped modules, broken links, or orphan badges). Pass `--strict` before merge to also block unresolved `?`/`!` or unaddressed pins/shapes.
 - `just inspect-ui [target]` — Audit any HTML UI, map, or prototype in real headless Chromium via the 2-layer Playwright Visual Inspector.
+- `just telemetry` — Summarize Human-AI alignment & steering telemetry (`docs/alignment/*.state.json`).
 - `just index` — Compile static offline Workspace Alignment Atlas (`docs/index.html`).
 - `just maps` — Start the zero-dependency Live Git Alignment Server (Visual Atlas at `/` + `☰ Tree` drawer + zero-copy-paste auto-save to `docs/alignment/`).
 - `just handoff-dsh <spec>` — Validate clean Git state and generate (or run) Handoff #1 into `dsh`.
@@ -32,8 +33,9 @@ Lean control-plane map discovered natively by both **Google Antigravity** and **
 
 ## Hard Invariants
 
-1. **Empirically validate first:** Test CLI flags, library APIs, and data assumptions before writing production code or analytical prose.
-2. **Single-threaded by default (Frozen Interface Seam rule):** Only spawn parallel `dsh` worktrees when `spec.md` explicitly freezes an interface seam between independent modules.
-3. **Default-FAIL acceptance:** No task is complete until `just check` exits `0` and fresh-context review passes.
-4. **Never commit `.agents/worktrees/` or secrets.**
-5. **Two-Bucket discipline:** Keep domain logic here; promote universal workflow upgrades back to `compound-core`.
+1. **Pre-execution 5-point alignment brief:** Before non-trivial mutations, align in chat on Goal, Station & Harness/Model Plan, Verification Oracle, Risks/Assumptions, and Output Commodity; escalate to a Feynman Alignment Map for architectural checkpoints (never as turn-by-turn browser chat).
+2. **Empirically validate first:** Test CLI flags, library APIs, and data assumptions before writing production code or analytical prose.
+3. **Single-threaded by default (Frozen Interface Seam rule):** Only spawn parallel `dsh` worktrees when `spec.md` explicitly freezes an interface seam between independent modules.
+4. **Default-FAIL acceptance:** No task is complete until `just check` exits `0` and fresh-context review passes.
+5. **Never commit `.agents/worktrees/` or secrets.**
+6. **Two-Bucket discipline:** Keep domain logic here; promote universal workflow upgrades back to `compound-core`.

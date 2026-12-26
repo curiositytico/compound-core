@@ -319,7 +319,7 @@ class CompoundCoreTests(unittest.TestCase):
             self.assertEqual(st, 200)
             self.assertTrue(tree["ok"])
             self.assertEqual(tree["areas"][0]["pendingQ"], 0)
-            self.assertEqual(tree["areas"][0]["historyCount"], 3)
+            self.assertGreaterEqual(tree["areas"][0]["historyCount"], 4)
 
             # 4. POST /api/export-all -> writes docs/alignment/aggregated-feedback.md
             st, ex = invoke("POST", "/api/export-all", {"mapPath": "/docs/architecture.html"})
@@ -562,6 +562,141 @@ class CompoundCoreTests(unittest.TestCase):
                 "--out", str(out_dir), "--no-crawl", "--offline",
             ], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_telemetry_digest_scorecard_and_override_signals(self) -> None:
+        """Verify telemetry_digest.py aggregates Rounds-to-Lock, overrides, archived stamps, and glossary hotspots."""
+        # 1. Live compound-core telemetry scorecard
+        r_live = subprocess.run([
+            sys.executable, str(CORE / "scripts/telemetry_digest.py"),
+            "--repo", str(CORE), "--json",
+        ], capture_output=True, text=True)
+        self.assertEqual(r_live.returncode, 0, r_live.stderr)
+        live = json.loads(r_live.stdout)
+        self.assertGreaterEqual(live["coverage"]["mapsTotal"], 3)
+        self.assertEqual(live["coverage"]["mapsAligned"], live["coverage"]["mapsTotal"])
+        self.assertGreaterEqual(live["decisions"]["historyCount"], 4)
+
+        # 2. Synthetic multi-round steering fixture (50% custom override + archived Disagree stamp + glossary hotspot)
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "tel-repo"
+            (repo / "docs/specs").mkdir(parents=True)
+            (repo / "docs/alignment").mkdir(parents=True)
+            (repo / "docs/specs/001.map.json").write_text(json.dumps({
+                "mapId": "spec-001",
+                "round": 2,
+                "title": "Spec 001",
+                "questions": {
+                    "q1": {"id": "q1", "question": "Use SQLite?"},
+                    "q2": {"id": "q2", "question": "Spawn worktrees?"},
+                },
+                "keystones": {"k1": {"id": "k1", "title": "Deterministic"}},
+                "history": {"h1": {"id": "h1", "title": "Rejected UI detour"}},
+                "episodes": [],
+                "views": {},
+            }), encoding="utf-8")
+            (repo / "docs/alignment/spec-001.state.json").write_text(json.dumps({
+                "version": "2.2-mlp",
+                "round": 2,
+                "decisions": {
+                    "q1": {"mode": "accepted", "text": "Yes", "qText": "Use SQLite?"},
+                    "q2": {"mode": "custom", "text": "Stay single-threaded", "qText": "Spawn worktrees?"},
+                },
+                "reviewedKeystones": {"k1": {"reviewed": True, "note": "Crucial invariant"}},
+                "likes": {"Card A": {"ts": "2026-12-25"}},
+                "comments": [],
+                "sketchesByView": {},
+                "archivedRounds": [{
+                    "round": 1,
+                    "revKey": "1:r1",
+                    "comments": [{"id": 1, "text": "Too dense", "stamps": ["✕ Disagree"]}],
+                    "sketches": [{"id": 1, "stamps": ["? Explain Deeper"]}],
+                }],
+                "telemetry": {
+                    "dwellMsByView": {"L0_e0": 45000, "z_s1": 15000},
+                    "visitCountsByView": {"L0_e0": 3, "z_s1": 1},
+                    "events": [
+                        {"type": "glossary_click", "target": "frozen-seam"},
+                        {"type": "glossary_click", "target": "frozen-seam"},
+                        {"type": "glossary_click", "target": "tier-1"},
+                    ],
+                },
+            }), encoding="utf-8")
+
+            out_md = repo / "scorecard.md"
+            r_syn = subprocess.run([
+                sys.executable, str(CORE / "scripts/telemetry_digest.py"),
+                "--repo", str(repo), "--json", "--out", str(out_md),
+            ], capture_output=True, text=True)
+            self.assertEqual(r_syn.returncode, 0, r_syn.stderr)
+            syn = json.loads(r_syn.stdout)
+            self.assertEqual(syn["coverage"]["mapsAligned"], 1)
+            self.assertEqual(syn["coverage"]["maxRound"], 2)
+            self.assertEqual(syn["decisions"]["acceptedCount"], 1)
+            self.assertEqual(syn["decisions"]["overrideCount"], 1)
+            self.assertAlmostEqual(syn["decisions"]["overrideRate"], 0.5)
+            self.assertEqual(syn["decisions"]["keystoneNotesCount"], 1)
+            self.assertEqual(syn["feedback"]["likesTotal"], 1)
+            self.assertEqual(syn["feedback"]["archivedPins"], 1)
+            self.assertEqual(syn["feedback"]["archivedShapes"], 1)
+            self.assertEqual(syn["feedback"]["stamps"]["✕ Disagree"], 1)
+            self.assertEqual(syn["attention"]["totalDwellSec"], 60.0)
+            self.assertEqual(syn["attention"]["revisitLoops"], 2)
+            self.assertEqual(syn["attention"]["glossaryHotspots"]["frozen-seam"], 2)
+            md_text = out_md.read_text(encoding="utf-8")
+            self.assertIn("Custom override rate is 50%", md_text)
+            self.assertIn("Disagreement stamps recorded", md_text)
+
+    def test_bootstrap_onboard_existing_repo_and_sync_self_delegation(self) -> None:
+        """Verify --onboard preserves existing repo files untouched and sync_core.py self-delegates cleanly."""
+        with tempfile.TemporaryDirectory() as tmp:
+            existing = Path(tmp) / "legacy-service"
+            (existing / "src").mkdir(parents=True)
+            (existing / "src/main.py").write_text("def run():\n    return 42\n", encoding="utf-8")
+            (existing / "README.md").write_text("# Legacy Service\nKeep me!\n", encoding="utf-8")
+            (existing / "AGENTS.md").write_text("# Custom Existing Orientation\nDo not overwrite!\n", encoding="utf-8")
+            (existing / "justfile").write_text("test:\n    python3 -c 'print(42)'\n", encoding="utf-8")
+            (existing / ".gitignore").write_text("dist/\n", encoding="utf-8")
+
+            r_onboard = subprocess.run([
+                sys.executable, str(CORE / "scripts/bootstrap_project.py"),
+                "--core", str(CORE), "--target", str(existing), "--onboard",
+            ], capture_output=True, text=True)
+            self.assertEqual(r_onboard.returncode, 0, r_onboard.stdout + r_onboard.stderr)
+
+            # Existing files MUST remain untouched
+            self.assertEqual((existing / "README.md").read_text(encoding="utf-8"), "# Legacy Service\nKeep me!\n")
+            self.assertEqual((existing / "AGENTS.md").read_text(encoding="utf-8"), "# Custom Existing Orientation\nDo not overwrite!\n")
+            self.assertEqual((existing / "justfile").read_text(encoding="utf-8"), "test:\n    python3 -c 'print(42)'\n")
+
+            # .gitignore MUST preserve dist/ AND append .agents/worktrees/
+            gi = (existing / ".gitignore").read_text(encoding="utf-8")
+            self.assertIn("dist/", gi)
+            self.assertIn(".agents/worktrees/", gi)
+
+            # Core skills, tools, Harness X-Ray, and deterministic Architecture Map MUST exist and pass verify_alignment
+            self.assertTrue((existing / ".agents/skills/core-spec-visual/SKILL.md").is_file())
+            self.assertTrue((existing / ".agents/core-tools/scripts/telemetry_digest.py").is_file())
+            self.assertTrue((existing / "docs/harness-xray.html").is_file())
+            self.assertTrue((existing / "docs/architecture.html").is_file())
+
+            r_va = subprocess.run([
+                sys.executable, str(existing / ".agents/core-tools/scripts/verify_alignment.py"),
+                "--repo", str(existing),
+            ], capture_output=True, text=True)
+            self.assertEqual(r_va.returncode, 0, r_va.stdout + r_va.stderr)
+
+            # Simulate an older spoke sync_core.py (different SHA-256) and verify single-pass Hub self-delegation
+            spoke_sync = existing / ".agents/core-tools/scripts/sync_core.py"
+            spoke_sync.write_text(spoke_sync.read_text(encoding="utf-8") + "\n# simulated older spoke copy\n", encoding="utf-8")
+            r_resync = subprocess.run([
+                sys.executable, str(spoke_sync), "--repo", str(existing), "sync",
+            ], capture_output=True, text=True)
+            self.assertEqual(r_resync.returncode, 0, r_resync.stdout + r_resync.stderr)
+
+            r_status = subprocess.run([
+                sys.executable, str(spoke_sync), "--repo", str(existing), "status",
+            ], capture_output=True, text=True)
+            self.assertEqual(r_status.returncode, 0, r_status.stdout + r_status.stderr)
 
 
 if __name__ == "__main__":

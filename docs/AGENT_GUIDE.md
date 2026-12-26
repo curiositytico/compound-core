@@ -103,10 +103,13 @@ Compile any JSON map into a standalone HTML artifact via `just render-map <data.
 ```
 
 ### Mandatory Map Authoring Invariants
+- **Checkpoints Only (Not Chat Replacement):** Present a fast **5-Point Alignment Brief** in chat before mutating files, and author interactive Feynman Maps strictly for high-leverage checkpoints (Specs, Architecture, Change Reviews, X-Ray).
+- **Three Visual Hygiene Laws:** (1) Bounded Screen Density (`<= 4` focal cards per view; push deeper items into L1/L2 containers or `detail` popovers), (2) Honest Click Affordances (never wire multiple buttons on one card to the exact same destination), and (3) Course-Correction Lineage (`H` records capturing *why* rejected paths were ruled out).
 - **Clean IDs:** Use `q1`, `k1`, `h1` (never opaque prefixed IDs like `x_k1`). Never leak internal chat question numbers like `(Q2)` into prose — use plain domain terms with glossary chips (`[[frozen-seam|Frozen Interface Seam]]`).
 - **No Orphan Badges:** Every key in `questions` and `keystones` MUST be referenced by at least one `episode` (`questionId`/`keystoneId`) or card.
 - **Valid Relative `href`s:** Every `linkedMaps[].href`, card `href`, and `history[].diffHref` is relative to the compiled `.html` file's directory and MUST exist on disk.
 - **Allowlisted Tailwind CDN:** `feynman-map-engine.html` MUST reference `https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js` and never declare color fallbacks on `:root` (standalone themes attach via `html[data-standalone]`).
+- **Empirical Browser Verification (`core-visual-inspect`):** Run `just inspect-ui <target.html>` whenever editing `engine/feynman-map-engine.html` or building any custom interactive HTML artifact.
 
 ---
 
