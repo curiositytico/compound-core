@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -81,17 +82,38 @@ def save_lock(repo: Path, data: dict) -> None:
     lock_file.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-def resolve_core_path(repo: Path, lock: dict, override: Path | None) -> Path:
+def format_portable_core_path(core_path: Path) -> str:
+    resolved = core_path.resolve()
+    try:
+        rel_home = resolved.relative_to(Path.home().resolve())
+        return f"~/{rel_home.as_posix()}"
+    except ValueError:
+        return str(resolved)
+
+
+def resolve_core_path_optional(repo: Path, lock: dict, override: Path | None) -> Path | None:
+    env_override = os.environ.get("COMPOUND_CORE_PATH", "").strip()
     if override:
-        core_path = override.resolve()
+        candidate = override.expanduser().resolve()
+    elif env_override:
+        candidate = Path(env_override).expanduser().resolve()
     else:
-        raw = lock.get("core_path")
+        raw = str(lock.get("core_path") or "").strip()
         if not raw:
-            raise SystemExit("✗ .agents/core.lock missing 'core_path' and --core was not supplied.")
-        p = Path(raw)
-        core_path = p if p.is_absolute() else (repo / p).resolve()
-    if not (core_path / "skills").is_dir():
-        raise SystemExit(f"✗ Invalid compound-core directory (missing skills/): {core_path}")
+            return None
+        expanded = Path(raw).expanduser()
+        candidate = expanded.resolve() if expanded.is_absolute() else (repo / expanded).resolve()
+    return candidate if (candidate / "skills").is_dir() else None
+
+
+def resolve_core_path(repo: Path, lock: dict, override: Path | None) -> Path:
+    core_path = resolve_core_path_optional(repo, lock, override)
+    if core_path is None:
+        raw = override or os.environ.get("COMPOUND_CORE_PATH") or lock.get("core_path") or "<unset>"
+        raise SystemExit(
+            f"✗ Cannot locate compound-core (checked: {raw}). "
+            "Pass `--core /path/to/compound-core` or set `COMPOUND_CORE_PATH`."
+        )
     return core_path
 
 
@@ -159,7 +181,7 @@ def cmd_sync(repo: Path, core_override: Path | None) -> int:
 
     tools_digests = copy_core_tools(core_path, repo)
 
-    lock["core_path"] = str(core_path)
+    lock["core_path"] = format_portable_core_path(core_path)
     lock["version"] = git_core_revision(core_path)
     lock["mode"] = "pinned-copy"
     lock["synced_at"] = datetime.now(timezone.utc).isoformat()
@@ -169,7 +191,7 @@ def cmd_sync(repo: Path, core_override: Path | None) -> int:
 
     print(
         f"✓ Synced {len(synced_skills)} core-* skills & {len(tools_digests)} core tools "
-        f"from {core_path} ({lock['version']}) [mode=pinned-copy]"
+        f"from {lock['core_path']} ({lock['version']}) [mode=pinned-copy]"
     )
     return 0
 
@@ -190,25 +212,26 @@ def cmd_dev_link(repo: Path, core_override: Path | None) -> int:
         (skills_dir / dst_name).symlink_to(skill_src.resolve())
         linked.append(dst_name)
 
-    lock["core_path"] = str(core_path)
+    lock["core_path"] = format_portable_core_path(core_path)
     lock["version"] = git_core_revision(core_path)
     lock["mode"] = "dev-link"
     lock["synced_at"] = datetime.now(timezone.utc).isoformat()
     save_lock(repo, lock)
 
-    print(f"⚠ [DEV-LINK ACTIVE] Symlinked {len(linked)} core-* skills -> {core_path}/skills/")
+    print(f"⚠ [DEV-LINK ACTIVE] Symlinked {len(linked)} core-* skills -> {lock['core_path']}/skills/")
     print("  Remember to run `just sync-core` to return to pinned copies before shipping.")
     return 0
 
 
 def cmd_status(repo: Path, core_override: Path | None) -> int:
     lock = load_lock(repo)
-    core_path = resolve_core_path(repo, lock, core_override)
+    core_path = resolve_core_path_optional(repo, lock, core_override)
     mode = lock.get("mode", "unknown")
     pinned_rev = lock.get("version", "unknown")
-    live_rev = git_core_revision(core_path)
+    live_rev = git_core_revision(core_path) if core_path else "offline / standalone"
+    display_src = format_portable_core_path(core_path) if core_path else f"{lock.get('core_path', 'unset')} (not mounted)"
 
-    print(f"Core Source : {core_path}")
+    print(f"Core Source : {display_src}")
     print(f"Sync Mode   : {mode}")
     print(f"Pinned Rev  : {pinned_rev} (live Hub: {live_rev})")
 

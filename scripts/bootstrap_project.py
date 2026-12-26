@@ -68,11 +68,15 @@ def main(argv: list[str] | None = None) -> int:
     # 1. Git hygiene (.agents/worktrees/ MUST be ignored; existing lines preserved)
     ensure_worktree_gitignore(target / ".gitignore")
 
-    # 2. Core lock file
+    # 2. Core lock file (store ~/... relative to home when possible so public repos never leak usernames)
+    try:
+        portable_core = f"~/{core.relative_to(Path.home().resolve()).as_posix()}"
+    except ValueError:
+        portable_core = str(core)
     lock_file = target / ".agents/core.lock"
     lock_file.parent.mkdir(parents=True, exist_ok=True)
     lock_file.write_text(
-        json.dumps({"core_path": str(core), "mode": "pinned-copy", "version": "pending-sync"}, indent=2) + "\n",
+        json.dumps({"core_path": portable_core, "mode": "pinned-copy", "version": "pending-sync"}, indent=2) + "\n",
         encoding="utf-8",
     )
 

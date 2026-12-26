@@ -6,17 +6,25 @@ A practical, step-by-step guide to building enterprise-quality **Software (Track
 
 ## 1. Mental Model: Tool Shed vs. Houses
 
-- **`compound-core`** (`~/work/compound-workflow/compound-core`) is your permanent **Tool Shed (Hub)**. It holds universal skills, zero-dependency Python verification scripts, shell guards, templates, and the interactive Feynman Map Engine.
+- **`compound-core`** (e.g., `~/work/compound-core`) is your permanent **Tool Shed (Hub)**. It holds universal skills, zero-dependency Python verification scripts, shell guards, templates, and the interactive Feynman Map Engine.
 - **Every real project** you start is its own separate **House (Spoke)** in its own folder & Git repo (e.g., `~/work/invoice-parser`).
 - **Two-Bucket Rule:** Domain code, business logic, and app tests stay inside each House. Universal workflow upgrades go back into `compound-core`, get tagged (`v1.x.y`), and sync cleanly into every House with one command: `just sync-core`.
 
 ---
 
-## 2. Starting a New Project or Onboarding an Existing Repo (~5 Seconds)
+## 2. Fresh Checkout, Setup & Starting Your First Project (~30 Seconds)
 
-1. **Bootstrap a greenfield repo OR onboard an existing repo from `compound-core`:**
+1. **Clone `compound-core` and run one-time environment setup:**
    ```bash
-   cd ~/work/compound-workflow/compound-core
+   git clone <your-repo-url>/compound-core.git ~/work/compound-core
+   cd ~/work/compound-core
+   just setup
+   ```
+   `just setup` installs `playwright-core` inside `visual-inspector/` (for headless Chromium UI checks), runs `just doctor` to verify `python3`, `git`, `just`, `node`, Chrome/Chromium, and optional `dsh`, and runs the full `just check` Tier-1 gate.
+
+2. **Bootstrap a greenfield repo OR onboard an existing repo:**
+   ```bash
+   cd ~/work/compound-core
 
    # Option A — Brand-new project:
    just bootstrap ~/work/<my-project> <my-project>
@@ -24,9 +32,9 @@ A practical, step-by-step guide to building enterprise-quality **Software (Track
    # Option B — Existing Git repository (preserves existing README.md, AGENTS.md, justfile & .gitignore):
    just onboard ~/work/<existing-repo>
    ```
-   Bootstrap initializes Git (`main`), ignores `.agents/worktrees/`, pins `.agents/core.lock`, copies all 10 `core-*` skills + zero-dependency tools, creates a lean `AGENTS.md` and `justfile` (or preserves existing ones in `onboard` mode), wires `.agents/hooks.json`, and builds `docs/harness-xray.html` (plus `docs/architecture.html` when onboarding existing code).
+   Bootstrap initializes Git (`main`), ignores `.agents/worktrees/`, pins `.agents/core.lock` (using a privacy-safe `~/...` path), copies all 10 `core-*` skills + zero-dependency tools, creates a lean `AGENTS.md` and `justfile` (or preserves existing ones in `onboard` mode), wires `.agents/hooks.json`, and builds `docs/harness-xray.html` (plus `docs/architecture.html` when onboarding existing code).
 
-2. **Add the folder as a Project in the Antigravity App:**
+3. **Add your project folder in the Antigravity App (and/or DeepSeek Harness):**
    - Open the left sidebar (`◫`) → **Projects** → **New Project (`+`)** → **Add Folder** → select `~/work/<my-project>`.
    - Start a **New Conversation** inside that project.
 
@@ -102,6 +110,7 @@ After shipping a meaningful cycle:
    cd ~/work/<my-project>
    just sync-core && just xray && just index && just check
    ```
+   *(If you ever move `compound-core` to a new folder, run `just sync-core --core ~/new-path/compound-core` once to update `.agents/core.lock`, or set `COMPOUND_CORE_PATH`.)*
    *(Tip: while actively editing Core skills and testing them live in a spoke, use `just dev-link-core` to symlink temporarily, then run `just sync-core` to restore pinned copies before shipping.)*
 
 ---

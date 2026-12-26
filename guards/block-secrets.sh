@@ -7,7 +7,7 @@
 
 set -euo pipefail
 
-SECRET_REGEX='(AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{36}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)'
+SECRET_REGEX='(AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|sk-(proj-|ant-)?[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)'
 DANGEROUS_CMD_REGEX='(rm[[:space:]]+-rf[[:space:]]+/($|[[:space:]])|git[[:space:]]+push[[:space:]]+.*--force[[:space:]]+(origin[[:space:]]+)?(main|master)|curl[[:space:]].*\|[[:space:]]*(ba)?sh)'
 
 if [[ "${1:-}" == "--check-staged" ]]; then

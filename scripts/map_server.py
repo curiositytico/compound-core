@@ -57,6 +57,28 @@ def safe_resolve(root: Path, url_path: str) -> Path | None:
     return candidate
 
 
+def has_hidden_segment(root: Path, target: Path) -> bool:
+    try:
+        rel = target.resolve().relative_to(root.resolve())
+    except ValueError:
+        return True
+    return any(part.startswith(".") for part in rel.parts)
+
+
+def is_allowed_loopback_host(host: str | None) -> bool:
+    if not host:
+        return True
+    hostname = host.split(":", 1)[0].strip().lower()
+    return hostname in {"127.0.0.1", "localhost", "[::1]", "::1"}
+
+
+def is_allowed_loopback_origin(origin: str | None) -> bool:
+    if not origin:
+        return True
+    parsed = urlparse(origin)
+    return parsed.scheme in {"http", "https"} and (parsed.hostname or "").lower() in {"127.0.0.1", "localhost", "::1"}
+
+
 def find_repo_root_for_file(file_path: Path, serve_root: Path) -> Path:
     cur = file_path.parent if file_path.is_file() else file_path
     serve_res = serve_root.resolve()
@@ -223,7 +245,7 @@ def walk_map_tree(start_html: Path, serve_root: Path) -> list[tuple[dict, dict, 
 
 def scan_workspace_tree(serve_root: Path, relative_to_dir: Path | None = None) -> dict:
     serve_res = serve_root.resolve()
-    skip = {".agents", ".git", "node_modules", "target", "__pycache__"}
+    skip = {".agents", ".git", "node_modules", "target", "__pycache__", "archive", "inspection-report"}
     html_files = sorted(
         p for p in serve_res.rglob("*.html")
         if p.name != "index.html"
@@ -271,7 +293,7 @@ def scan_workspace_tree(serve_root: Path, relative_to_dir: Path | None = None) -
     return {
         "ok": True,
         "reviewer": get_git_reviewer(serve_res),
-        "root": str(serve_res),
+        "root": serve_res.name or ".",
         "totals": totals,
         "repos": [{"name": k, "nodes": v} for k, v in repos.items()],
         "nodes": all_nodes,
@@ -624,6 +646,9 @@ def make_handler(serve_root: Path):
             self.wfile.write(raw)
 
         def do_GET(self) -> None:  # noqa: N802
+            if not is_allowed_loopback_host(self.headers.get("Host")):
+                self.send_error(HTTPStatus.FORBIDDEN, "Forbidden host")
+                return
             parsed = urlparse(self.path)
             if parsed.path == "/api/info":
                 self._send_json({"ok": True, "server": "feynman-map-server", "reviewer": reviewer, "root": str(serve_root)})
@@ -644,15 +669,16 @@ def make_handler(serve_root: Path):
                 target_file = safe_resolve(serve_root, map_path) if map_path else serve_root
                 repo_root = find_repo_root_for_file(target_file or serve_root, serve_root)
                 st_path = alignment_state_path(repo_root, map_id)
+                rel_st = st_path.relative_to(serve_root).as_posix() if st_path.is_relative_to(serve_root) else st_path.name
                 if st_path.exists():
                     try:
                         state = json.loads(st_path.read_text(encoding="utf-8"))
-                        self._send_json({"ok": True, "found": True, "reviewer": reviewer, "path": str(st_path), "state": state})
+                        self._send_json({"ok": True, "found": True, "reviewer": reviewer, "path": rel_st, "state": state})
                         return
                     except Exception as exc:  # noqa: BLE001
                         self._send_json({"ok": False, "error": str(exc)}, 500)
                         return
-                self._send_json({"ok": True, "found": False, "reviewer": reviewer, "path": str(st_path), "state": None})
+                self._send_json({"ok": True, "found": False, "reviewer": reviewer, "path": rel_st, "state": None})
                 return
 
             if parsed.path == "/api/tree-status":
@@ -679,7 +705,7 @@ def make_handler(serve_root: Path):
                 return
 
             target = safe_resolve(serve_root, req_path)
-            if not target or not target.exists() or not target.is_file():
+            if not target or has_hidden_segment(serve_root, target) or not target.exists() or not target.is_file():
                 self.send_error(HTTPStatus.NOT_FOUND, "File not found")
                 return
             mime, _ = mimetypes.guess_type(str(target))
@@ -688,10 +714,14 @@ def make_handler(serve_root: Path):
             self.send_header("Content-Type", f"{mime or 'application/octet-stream'}; charset=utf-8" if (mime or "").startswith("text/") else (mime or "application/octet-stream"))
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(data)
 
         def do_POST(self) -> None:  # noqa: N802
+            if not is_allowed_loopback_host(self.headers.get("Host")) or not is_allowed_loopback_origin(self.headers.get("Origin")):
+                self._send_json({"ok": False, "error": "forbidden cross-origin or non-loopback request"}, 403)
+                return
             parsed = urlparse(self.path)
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(min(length, 5_000_000))

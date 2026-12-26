@@ -5,8 +5,7 @@
   "type": "module",
   "description": "Reusable Playwright Visual Inspector component for auditing interactive HTML prototypes, maps, navigation, visibility, layout integrity, and controls.",
   "scripts": {
-    "inspect": "node inspect.mjs",
-    "inspect:bakeoff": "node inspect.mjs --target ../../ux-bakeoff --out ../../ux-bakeoff/inspection-report"
+    "inspect": "node inspect.mjs"
   },
   "dependencies": {
     "playwright-core": "^1.59.0"

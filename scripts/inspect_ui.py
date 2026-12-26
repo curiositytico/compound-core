@@ -27,14 +27,19 @@ def resolve_inspector(repo: Path) -> tuple[Path, Path | None]:
     if inspector_dir is None:
         raise SystemExit("✗ Cannot locate visual-inspector/inspect.mjs. Run `just sync-core` first.")
 
-    # Resolve where playwright-core node_modules is installed (local first, then Hub via core.lock)
+    # Resolve where playwright-core node_modules is installed (local first, then COMPOUND_CORE_PATH / Hub via core.lock)
     pw_candidates: list[Path] = [inspector_dir]
+    env_core = os.environ.get("COMPOUND_CORE_PATH", "").strip()
+    if env_core:
+        pw_candidates.append(Path(env_core).expanduser().resolve() / "visual-inspector")
     lock_file = repo / ".agents/core.lock"
     if lock_file.is_file():
         try:
             core_raw = json.loads(lock_file.read_text(encoding="utf-8")).get("core_path")
             if core_raw:
-                pw_candidates.append(Path(core_raw) / "visual-inspector")
+                exp = Path(str(core_raw)).expanduser()
+                core_dir = exp.resolve() if exp.is_absolute() else (repo / exp).resolve()
+                pw_candidates.append(core_dir / "visual-inspector")
         except Exception:  # noqa: BLE001
             pass
 

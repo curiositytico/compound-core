@@ -1,12 +1,12 @@
 {
   "mapId": "compound-core-architecture",
   "round": 2,
-  "revision": "v1.8.0-r2",
+  "revision": "v1.9.0-r2",
   "changelog": [
+    "Public-release hardening (`v1.9.0`): standalone self-contained links, `just setup` & `just doctor`, portable `~/...` & offline CI `core.lock`, localhost Origin/Host/dotfile server guards, and MIT license",
     "Promoted 2-layer Playwright Visual Inspector (`visual-inspector/` + `just inspect-ui`) and Steering Telemetry Scorecard (`scripts/telemetry_digest.py` + `just telemetry`)",
     "Added non-destructive existing-repo onboarding (`just onboard` / `bootstrap_project.py --onboard`) and single-pass `sync_core.py` self-delegation",
-    "Encoded Pre-Execution 5-Point Alignment Brief + 3 Visual Hygiene Laws (`H4`: keep visual maps strictly as high-leverage checkpoints, archiving turn-by-turn UI chat experiments)",
-    "Added calm `H1–H4` Decision History badges, Cross-Map Pending Roll-Up strip, and Zero-Copy-Paste Git Auto-Save (`just maps`)"
+    "Encoded Pre-Execution 5-Point Alignment Brief + 3 Visual Hygiene Laws (`H4`: keep visual maps strictly as high-leverage checkpoints)"
   ],
   "kicker": "Living System Architecture · Digital Commodity Lifecycle",
   "title": "compound-core — System Architecture & Commodity Flow",
@@ -15,7 +15,7 @@
   "linkedMaps": [
     { "label": "Harness X-Ray", "href": "harness-xray.html" },
     { "label": "Review: v1.3.0", "href": "reviews/v1.3.0.review.html" },
-    { "label": "Spoke: Spec 001", "href": "../../smoke-test-demo/docs/specs/001-smoke-test.map.html" }
+    { "label": "Workspace Atlas", "href": "index.html" }
   ],
   "lanes": [
     { "label": "HUMAN ALIGNMENT", "sub": "Specs, Reviews & Sign-off", "color": "var(--primary)" },
@@ -268,9 +268,9 @@
           }
         },
         {
-          "id": "a1_link_spec", "title": "Live Example: Spoke Spec 001", "tag": "Cross-Repo Portal", "color": "var(--success)", "kind": "linked",
-          "href": "../../smoke-test-demo/docs/specs/001-smoke-test.map.html",
-          "body": "Jump directly into `smoke-test-demo`'s compiled Visual Spec 001 (with automatic `← Back` return)."
+          "id": "a1_atlas_link", "title": "Offline Visual Alignment Atlas (`docs/index.html`)", "tag": "Linked Portal", "color": "var(--success)", "kind": "linked",
+          "href": "index.html",
+          "body": "Jump into the compiled Workspace Alignment Atlas showing the dependency graph and pending status across all maps."
         }
       ]
     },
@@ -410,9 +410,13 @@
           }
         },
         {
-          "id": "a5_spoke_xray", "title": "Live Example: smoke-test-demo Harness X-Ray", "tag": "Cross-Repo Portal", "color": "var(--success)", "kind": "linked",
-          "href": "../../smoke-test-demo/docs/harness-xray.html",
-          "body": "Jump across repos into `smoke-test-demo`'s live Harness X-Ray to see a synced spoke in action."
+          "id": "a5_doctor", "title": "Environment Doctor & Portable Lock (`doctor.py`)", "tag": "Fresh Checkout Ready", "color": "var(--success)", "kind": "leaf",
+          "body": "`just setup` + `just doctor` verify fresh clones in one command; `.agents/core.lock` uses portable `~/...` paths and offline CI drift checks.",
+          "detail": {
+            "what": "Zero-dependency `scripts/doctor.py` checks Python, Git, `just`, Node/Playwright/Chrome, and optional `dsh`; `sync_core.py` supports `COMPOUND_CORE_PATH` and offline `core-status`.",
+            "why": "Allows cloning `compound-core` or any spoke repo into any folder, machine, or CI runner without hardcoded local paths or username leaks.",
+            "how": "Run `just setup` once after cloning `compound-core`, or `just doctor` anytime."
+          }
         }
       ]
     }

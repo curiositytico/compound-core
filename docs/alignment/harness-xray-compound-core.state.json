@@ -60,16 +60,6 @@
         "type": "keystone_reviewed",
         "view": "L0_e2",
         "target": "k2"
-      },
-      {
-        "ts": "2026-12-21T23:46:39.417Z",
-        "relSec": 357.9,
-        "type": "linked_map_open",
-        "view": "L0_e2",
-        "target": "/smoke-test-demo/docs/architecture.html",
-        "meta": {
-          "newTab": true
-        }
       }
     ]
   },

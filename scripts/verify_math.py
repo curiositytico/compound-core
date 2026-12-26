@@ -34,6 +34,14 @@ TOTAL_LABELS = {"total", "totals", "sum", "subtotal", "grand total"}
 MATH_CHECK_RE = re.compile(r"<!--\s*math-check\s*:\s*(.+?)\s*-->")
 PROSE_ERROR_RE = re.compile(r"(?<![A-Za-z0-9_])(#REF!|#DIV/0!|#VALUE!|#NAME\?|#N/A|#NUM!|#NULL!)(?![A-Za-z0-9_])")
 
+def safe_pow(a, b):
+    if isinstance(b, (int, float)) and abs(b) > 1000:
+        raise ValueError(f"Exponent {b} exceeds safe limit (1000)")
+    if isinstance(a, int) and isinstance(b, int) and b > 0 and a != 0 and abs(a).bit_length() * b > 4096:
+        raise ValueError("Integer power result exceeds safe bit-length limit")
+    return operator.pow(a, b)
+
+
 SAFE_BINOPS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -41,7 +49,7 @@ SAFE_BINOPS = {
     ast.Div: operator.truediv,
     ast.FloorDiv: operator.floordiv,
     ast.Mod: operator.mod,
-    ast.Pow: operator.pow,
+    ast.Pow: safe_pow,
 }
 SAFE_UNARYOPS = {ast.UAdd: operator.pos, ast.USub: operator.neg, ast.Not: operator.not_}
 SAFE_CMPOPS = {
@@ -56,6 +64,8 @@ SAFE_FUNCS = {"abs": abs, "round": round, "min": min, "max": max, "sum": sum}
 
 
 def safe_eval_expr(expr: str):
+    if len(expr) > 512:
+        raise ValueError("math-check expression exceeds 512-character safety limit")
     tree = ast.parse(expr, mode="eval")
 
     def _eval(node):

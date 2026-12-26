@@ -6,6 +6,34 @@ The shared, tool-portable **Harness Hub** powering the 5-stage Compound Producti
 - **AI Agent Technical Reference:** [docs/AGENT_GUIDE.md](docs/AGENT_GUIDE.md)
 - **Offline Visual Alignment Atlas:** [docs/index.html](docs/index.html)
 - **Living System Architecture Map:** [docs/architecture.html](docs/architecture.html)
+- **License:** [MIT](LICENSE)
+
+---
+
+## Fresh Checkout & First-Project Quickstart
+
+### Prerequisites
+- **Required:** `python3` (`>= 3.10`), `git`, and [`just`](https://github.com/casey/just) (`brew install just`)
+- **UI Gate (Recommended):** `node` (`>= 18`), `npm`, and Google Chrome / Chromium (powers `just inspect-ui`)
+- **Optional Second Harness:** `DeepSeek Harness.app` / `dsh` CLI (unlocks headless Lane B & Web Lane C; Lane A subagents run natively inside Antigravity)
+
+### 1. Clone & Setup `compound-core`
+```bash
+git clone <your-repo-url>/compound-core.git ~/work/compound-core
+cd ~/work/compound-core
+just setup
+```
+`just setup` installs `playwright-core` inside `visual-inspector/`, runs `just doctor`, and executes the full `just check` Tier-1 verification suite.
+
+### 2. Create or Onboard Your First Project
+```bash
+# Option A — Create a brand-new greenfield project (~5s):
+just bootstrap ~/work/my-first-project my-first-project
+
+# Option B — Safely onboard an existing Git repository (preserves existing README.md, AGENTS.md, justfile & .gitignore):
+just onboard ~/work/existing-repo
+```
+Then open `~/work/my-first-project` (or `~/work/existing-repo`) as your workspace in **Google Antigravity** and/or **DeepSeek Harness** and run `just check`.
 
 ---
 
@@ -42,6 +70,7 @@ Every Python tool runs on stock macOS/Linux Python 3 with **zero third-party pip
 
 | Component | Purpose |
 | :--- | :--- |
+| `scripts/doctor.py` | Environment prerequisite checker (`just doctor` / `--strict`) for fresh checkouts |
 | `scripts/bootstrap_project.py` | Stamps a fresh dual-harness spoke repo in ~5s (`just bootstrap`) or non-destructively onboards an existing repo (`just onboard` / `--onboard`) |
 | `scripts/sync_core.py` | Pinned copy sync with SHA-256 lock (`.agents/core.lock`), single-pass Hub self-delegation, drift detection & `dev-link` mode |
 | `scripts/verify_math.py` | Deterministic math verifier for `.xlsx` (OOXML XML), `.csv`, and `.md` pipe tables + safe-AST `<!-- math-check: ... -->` |
@@ -68,7 +97,9 @@ Only ~10–15% of the system is harness-specific:
 ## Hub Commands (`justfile`)
 
 ```bash
-just check                                       # 14/14 unit tests + JSON check + verify-alignment + dsh patch validation
+just setup                                       # First-time setup: npm ci (playwright-core) + doctor + check
+just doctor                                      # Verify Python, git, just, Node/Playwright/Chrome, and optional dsh
+just check                                       # 16/16 unit tests + JSON check + verify-alignment + dsh patch validation
 just verify-alignment --strict                   # Also enforce zero unresolved ?/! or active pins/shapes
 just inspect-ui [target]                         # Run 2-layer Playwright headless Chromium visual & state crawler audit
 just telemetry                                   # Print Stage-5 Human-AI Alignment & Steering Telemetry scorecard

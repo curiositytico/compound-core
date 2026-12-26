@@ -4,6 +4,19 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 default:
     @just --list
 
+# First-time setup after a fresh git clone (installs playwright-core if needed, checks tools, and runs Tier-1 gate)
+setup:
+    @if [ ! -d visual-inspector/node_modules/playwright-core ]; then \
+        echo "→ Installing visual-inspector dependencies (playwright-core)..."; \
+        (cd visual-inspector && npm ci); \
+    fi
+    just doctor
+    just check
+
+# Verify environment prerequisites (Python, git, just, Node/Playwright/Chrome, and optional dsh)
+doctor *args:
+    python3 scripts/doctor.py {{args}}
+
 # Run full Tier-1 verification gate for compound-core
 check: test validate-json verify-alignment smoke-dsh-patch
     @echo "✓ compound-core Tier-1 gate PASSED"
@@ -54,13 +67,13 @@ inspect-ui target="docs/architecture.html" out="docs/inspection-report" max_clic
 telemetry *args:
     python3 scripts/telemetry_digest.py --repo . {{args}}
 
-# Compile static offline Alignment Atlas (docs/index.html)
-index:
-    python3 scripts/build_index.py --root .. --out docs/index.html
+# Compile static offline Alignment Atlas (docs/index.html; pass root=".." for multi-repo parent view)
+index root=".":
+    python3 scripts/build_index.py --root "{{root}}" --out docs/index.html
 
-# Start Live Git Alignment Server (zero copy-paste auto-save to docs/alignment/ + live cross-map roll-up)
-maps port="4173" open_path="":
-    python3 scripts/map_server.py --root .. --port "{{port}}" --open "{{open_path}}"
+# Start Live Git Alignment Server (defaults to current repo; pass root="/path/to/workspace" for multi-repo view)
+maps port="4173" open_path="" root=".":
+    python3 scripts/map_server.py --root "{{root}}" --port "{{port}}" --open "{{open_path}}"
 
 # Day-0 bootstrap a new spoke repository pinned to this compound-core
 bootstrap target_dir project_name:

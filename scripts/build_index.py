@@ -35,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     out_path = args.out if args.out.is_absolute() else (Path.cwd() / args.out).resolve()
     ms = load_map_server()
     tree = ms.scan_workspace_tree(root, relative_to_dir=out_path.parent)
+    tree["reviewer"] = "Offline Atlas"
     html_text = ms.render_atlas_html(tree, live_mode=False)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(html_text, encoding="utf-8")

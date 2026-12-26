@@ -435,20 +435,41 @@ class CompoundCoreTests(unittest.TestCase):
             out_diff_json = Path(tmp) / "review.json"
             out_diff_html = Path(tmp) / "review.html"
             out_arch_html = Path(tmp) / "arch.html"
-            # Run build_diff_map against real compound-core git history (v1.2.2..v1.3.0)
+            # Run build_diff_map against v1.2.2..v1.3.0 tags when present, or a synthetic 2-commit repo on shallow clones
+            has_tags = subprocess.run(
+                ["git", "-C", str(CORE), "rev-parse", "--verify", "v1.2.2"],
+                capture_output=True,
+            ).returncode == 0
+            diff_repo = CORE
+            diff_range = "v1.2.2..v1.3.0"
+            expected_token = "--auto"
+            if not has_tags:
+                diff_repo = Path(tmp) / "shallow-fallback-repo"
+                (diff_repo / "scripts").mkdir(parents=True)
+                subprocess.check_call(["git", "init", "-b", "main", str(diff_repo)], stdout=subprocess.DEVNULL)
+                subprocess.check_call(["git", "-C", str(diff_repo), "config", "user.email", "test@example.com"])
+                subprocess.check_call(["git", "-C", str(diff_repo), "config", "user.name", "Test"])
+                (diff_repo / "scripts/tool.py").write_text("x = 1\n", encoding="utf-8")
+                subprocess.check_call(["git", "-C", str(diff_repo), "add", "-A"])
+                subprocess.check_call(["git", "-C", str(diff_repo), "commit", "-m", "init"], stdout=subprocess.DEVNULL)
+                (diff_repo / "scripts/tool.py").write_text("x = 1\n# --auto enabled\n", encoding="utf-8")
+                subprocess.check_call(["git", "-C", str(diff_repo), "add", "-A"])
+                subprocess.check_call(["git", "-C", str(diff_repo), "commit", "-m", "feat: add auto"], stdout=subprocess.DEVNULL)
+                diff_range = "HEAD~1..HEAD"
+
             r_diff = subprocess.run([
                 sys.executable, str(CORE / "scripts/build_diff_map.py"),
-                "--repo", str(CORE), "--core", str(CORE),
-                "--range", "v1.2.2..v1.3.0",
+                "--repo", str(diff_repo), "--core", str(CORE),
+                "--range", diff_range,
                 "--skeleton-out", str(out_diff_json),
                 "--out", str(out_diff_html),
             ], capture_output=True, text=True)
             self.assertEqual(r_diff.returncode, 0, r_diff.stderr)
             diff_data = json.loads(out_diff_json.read_text(encoding="utf-8"))
-            self.assertGreaterEqual(len(diff_data["episodes"]), 3)
+            self.assertGreaterEqual(len(diff_data["episodes"]), 1 if not has_tags else 3)
             # Confirm real + / - diff lines were extracted into detail.diff
             all_cards = [c for v in diff_data["views"].values() for c in v["cards"]]
-            self.assertTrue(any("--auto" in (c.get("detail") or {}).get("diff", "") for c in all_cards))
+            self.assertTrue(any(expected_token in (c.get("detail") or {}).get("diff", "") for c in all_cards))
 
             # Run build_arch against compound-core and verify no orphan keystones (every keystone attached to an episode/card!)
             out_arch_json = Path(tmp) / "arch.json"
@@ -697,6 +718,134 @@ class CompoundCoreTests(unittest.TestCase):
                 sys.executable, str(spoke_sync), "--repo", str(existing), "status",
             ], capture_output=True, text=True)
             self.assertEqual(r_status.returncode, 0, r_status.stdout + r_status.stderr)
+
+    def test_security_hardening_csrf_dotfiles_math_dos_and_secret_patterns(self) -> None:
+        """Tier-1 security gate: localhost CSRF/DNS-rebinding/dotfile guards, math-check DoS cap, and modern secret tokens."""
+        import importlib.util
+        import io
+
+        spec = importlib.util.spec_from_file_location("map_server", CORE / "scripts/map_server.py")
+        assert spec and spec.loader
+        ms = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ms)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            (root / ".git/config").write_text("[core]\nrepositoryformatversion = 0\n", encoding="utf-8")
+            (root / ".env").write_text("SUPER_SECRET=1\n", encoding="utf-8")
+            (root / "docs").mkdir()
+            (root / "docs/hello.txt").write_text("public doc\n", encoding="utf-8")
+
+            handler_cls = ms.make_handler(root)
+
+            # 1. Cross-origin POST -> MUST return 403 Forbidden
+            captured: dict = {}
+            h_csrf = handler_cls.__new__(handler_cls)
+            h_csrf.path = "/api/state"
+            payload = json.dumps({"mapId": "m1", "state": {}}).encode("utf-8")
+            h_csrf.headers = {"Content-Length": str(len(payload)), "Origin": "https://evil.example"}
+            h_csrf.rfile = io.BytesIO(payload)
+            h_csrf._send_json = lambda data, status=200: captured.update({"status": status, "data": data})
+            h_csrf.do_POST()
+            self.assertEqual(captured["status"], 403)
+
+            # 2. DNS-rebinding Host header -> MUST return 403 Forbidden
+            captured_dns: dict = {}
+            h_dns = handler_cls.__new__(handler_cls)
+            h_dns.path = "/api/state"
+            h_dns.headers = {"Content-Length": str(len(payload)), "Host": "attacker.rebind.network:4173"}
+            h_dns.rfile = io.BytesIO(payload)
+            h_dns._send_json = lambda data, status=200: captured_dns.update({"status": status, "data": data})
+            h_dns.do_POST()
+            self.assertEqual(captured_dns["status"], 403)
+
+            # 3. Hidden dotfile GET (/.git/config and /.env) -> MUST NOT serve file
+            errors: list[int] = []
+            for hidden_path in ("/.git/config", "/.env"):
+                h_dot = handler_cls.__new__(handler_cls)
+                h_dot.path = hidden_path
+                h_dot.headers = {"Host": "127.0.0.1:4173"}
+                h_dot.send_error = lambda code, msg="": errors.append(int(code))
+                h_dot.do_GET()
+            self.assertEqual(errors, [404, 404])
+
+            # 4. verify_math.py exponentiation DoS bomb -> MUST fail fast (<2s) without hanging
+            dos_md = root / "dos.md"
+            dos_md.write_text("<!-- math-check: 9 ** (9 ** 9) == 1 -->\n", encoding="utf-8")
+            r_dos = subprocess.run(
+                [sys.executable, str(CORE / "scripts/verify_math.py"), str(dos_md)],
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+            self.assertEqual(r_dos.returncode, 1)
+            self.assertIn("exceeds safe limit", r_dos.stderr)
+
+        # 5. Modern secret prefixes (sk-proj-, sk-ant-, github_pat_) blocked by block-secrets.sh
+        guard = CORE / "guards/block-secrets.sh"
+        for fake_tok in (
+            "sk-proj-" + "A" * 28,
+            "sk-ant-" + "B" * 28,
+            "github_pat_" + "C" * 30,
+        ):
+            payload_str = json.dumps({"toolCall": {"name": "write_file", "args": {"Content": fake_tok}}})
+            r_tok = subprocess.run(["bash", str(guard)], input=payload_str, capture_output=True, text=True)
+            self.assertEqual(r_tok.returncode, 0)
+            self.assertEqual(json.loads(r_tok.stdout)["decision"], "deny", f"Failed to block {fake_tok[:12]}")
+
+    def test_public_privacy_offline_core_status_and_doctor(self) -> None:
+        """Tier-1 public-repo gate: zero leaked /Users/ paths or external sibling links, working doctor.py & offline core-status."""
+        import os
+
+        # 1. Zero leaked /Users/ paths or external ../../smoke-test-demo links in tracked files (excluding tests/test_core.py itself)
+        tracked = subprocess.check_output(["git", "-C", str(CORE), "ls-files"], text=True).splitlines()
+        for rel in tracked:
+            if rel == "tests/test_core.py":
+                continue
+            p = CORE / rel
+            if not p.is_file():
+                continue
+            content = p.read_text(encoding="utf-8", errors="ignore")
+            self.assertNotIn("/Users/", content, f"Local macOS user path leaked in tracked file: {rel}")
+            self.assertNotIn("../../smoke-test-demo", content, f"External sibling link leaked in tracked file: {rel}")
+
+        # 2. doctor.py passes required environment checks
+        r_doc = subprocess.run([sys.executable, str(CORE / "scripts/doctor.py"), "--json"], capture_output=True, text=True)
+        self.assertEqual(r_doc.returncode, 0, r_doc.stdout + r_doc.stderr)
+        self.assertTrue(json.loads(r_doc.stdout)["passed"])
+
+        # 3. Offline CI core-status + COMPOUND_CORE_PATH relocation recovery
+        with tempfile.TemporaryDirectory() as tmp:
+            spoke = Path(tmp) / "portable-spoke"
+            subprocess.check_call([
+                sys.executable, str(CORE / "scripts/bootstrap_project.py"),
+                "--core", str(CORE), "--target", str(spoke), "--name", "Portable Spoke",
+            ], stdout=subprocess.DEVNULL)
+
+            lock_file = spoke / ".agents/core.lock"
+            lock_data = json.loads(lock_file.read_text(encoding="utf-8"))
+            self.assertNotIn("/Users/", lock_data["core_path"], "core.lock should store ~/... instead of /Users/<user>")
+
+            # Simulate running on CI / another machine where core_path does not exist
+            lock_data["core_path"] = "/nonexistent/ci-runner/compound-core"
+            lock_file.write_text(json.dumps(lock_data, indent=2) + "\n", encoding="utf-8")
+
+            spoke_sync = spoke / ".agents/core-tools/scripts/sync_core.py"
+            r_off = subprocess.run([sys.executable, str(spoke_sync), "--repo", str(spoke), "status"], capture_output=True, text=True)
+            self.assertEqual(r_off.returncode, 0, r_off.stdout + r_off.stderr)
+            self.assertIn("offline / standalone", r_off.stdout)
+
+            # Tamper offline -> status still catches drift without needing Hub mounted!
+            (spoke / ".agents/skills/core-math-audit/SKILL.md").write_text("DRIFT", encoding="utf-8")
+            r_drift = subprocess.run([sys.executable, str(spoke_sync), "--repo", str(spoke), "status"], capture_output=True, text=True)
+            self.assertEqual(r_drift.returncode, 1)
+
+            # Recover via COMPOUND_CORE_PATH environment variable
+            env = os.environ.copy()
+            env["COMPOUND_CORE_PATH"] = str(CORE)
+            r_fix = subprocess.run([sys.executable, str(spoke_sync), "--repo", str(spoke), "sync"], env=env, capture_output=True, text=True)
+            self.assertEqual(r_fix.returncode, 0, r_fix.stdout + r_fix.stderr)
 
 
 if __name__ == "__main__":

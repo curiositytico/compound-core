@@ -52,9 +52,9 @@ index:
 maps port="4173" open_path="":
     python3 .agents/core-tools/scripts/map_server.py --root . --port "{{port}}" --open "{{open_path}}"
 
-# Sync pinned universal skills & tools from compound-core (Q1 default)
-sync-core:
-    python3 .agents/core-tools/scripts/sync_core.py --repo . sync
+# Sync pinned universal skills & tools from compound-core (pass '--core ~/path/to/compound-core' if Hub moved)
+sync-core *args:
+    python3 .agents/core-tools/scripts/sync_core.py --repo . {{args}} sync
 
 # Temporarily symlink core-* skills while actively editing compound-core
 dev-link-core:
