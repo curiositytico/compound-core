@@ -19,7 +19,7 @@ The shared, tool-portable **Harness Hub** powering the 5-stage Compound Producti
 
 ### 1. Clone & Setup `compound-core`
 ```bash
-git clone <your-repo-url>/compound-core.git ~/work/compound-core
+git clone https://github.com/curiositytico/compound-core.git ~/work/compound-core
 cd ~/work/compound-core
 just setup
 ```

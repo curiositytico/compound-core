@@ -16,7 +16,7 @@ A practical, step-by-step guide to building enterprise-quality **Software (Track
 
 1. **Clone `compound-core` and run one-time environment setup:**
    ```bash
-   git clone <your-repo-url>/compound-core.git ~/work/compound-core
+   git clone https://github.com/curiositytico/compound-core.git ~/work/compound-core
    cd ~/work/compound-core
    just setup
    ```
