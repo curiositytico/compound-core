@@ -1,5 +1,6 @@
-# dsh parallel worktrees (MUST NEVER be staged)
+# dsh parallel worktrees & local behavioral telemetry (MUST NEVER be staged)
 .agents/worktrees/
+.agents/telemetry/
 
 # Python & OS hygiene
 __pycache__/

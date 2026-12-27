@@ -26,7 +26,21 @@ from pathlib import Path
 LOCK_REL = Path(".agents/core.lock")
 SKILLS_REL = Path(".agents/skills")
 TOOLS_REL = Path(".agents/core-tools")
+KIRO_SKILLS_REL = Path(".kiro/skills")
+KIRO_HOOKS_REL = Path(".kiro/hooks")
 CORE_SKILL_PREFIX = "core-"
+
+
+def emit_sync_telemetry(repo: Path, event_type: str, data: dict) -> None:
+    try:
+        scripts_dir = Path(__file__).resolve().parent
+        if str(scripts_dir) not in sys.path:
+            sys.path.insert(0, str(scripts_dir))
+        from telemetry_log import emit_event  # noqa: PLC0415
+
+        emit_event(repo, event_type, data)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def sha256_file(path: Path) -> str:
@@ -158,9 +172,40 @@ def copy_core_tools(core_path: Path, repo: Path) -> dict[str, str]:
     return dir_digest(tools_dir)
 
 
-def cmd_sync(repo: Path, core_override: Path | None) -> int:
+def copy_kiro_adapter(core_path: Path, repo: Path) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
+    kiro_skills_dir = repo / KIRO_SKILLS_REL
+    kiro_skills_dir.mkdir(parents=True, exist_ok=True)
+    remove_existing_core_skills(kiro_skills_dir)
+
+    kiro_skills: dict[str, dict[str, str]] = {}
+    for skill_src in sorted((core_path / "skills").iterdir()):
+        if not skill_src.is_dir() or not (skill_src / "SKILL.md").exists():
+            continue
+        dst_name = f"{CORE_SKILL_PREFIX}{skill_src.name}"
+        dst = kiro_skills_dir / dst_name
+        shutil.copytree(
+            skill_src,
+            dst,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"),
+        )
+        kiro_skills[dst_name] = dir_digest(dst)
+
+    kiro_hooks_dir = repo / KIRO_HOOKS_REL
+    kiro_hooks_dir.mkdir(parents=True, exist_ok=True)
+    hook_src = core_path / "adapters/kiro/block-secrets.json"
+    hook_digests: dict[str, str] = {}
+    if hook_src.is_file():
+        hook_dst = kiro_hooks_dir / "block-secrets.json"
+        shutil.copy2(hook_src, hook_dst)
+        hook_digests["block-secrets.json"] = sha256_file(hook_dst)
+
+    return kiro_skills, hook_digests
+
+
+def cmd_sync(repo: Path, core_override: Path | None, enable_kiro: bool = False) -> int:
     lock = load_lock(repo)
     core_path = resolve_core_path(repo, lock, core_override)
+    use_kiro = bool(enable_kiro or lock.get("kiro"))
     skills_dir = repo / SKILLS_REL
     skills_dir.mkdir(parents=True, exist_ok=True)
 
@@ -181,16 +226,28 @@ def cmd_sync(repo: Path, core_override: Path | None) -> int:
 
     tools_digests = copy_core_tools(core_path, repo)
 
+    prev_rev = str(lock.get("version") or "unset")
     lock["core_path"] = format_portable_core_path(core_path)
     lock["version"] = git_core_revision(core_path)
     lock["mode"] = "pinned-copy"
     lock["synced_at"] = datetime.now(timezone.utc).isoformat()
     lock["skills"] = synced_skills
     lock["tools"] = tools_digests
+    if use_kiro:
+        kiro_skills, kiro_hooks = copy_kiro_adapter(core_path, repo)
+        lock["kiro"] = True
+        lock["kiro_skills"] = kiro_skills
+        lock["kiro_hooks"] = kiro_hooks
     save_lock(repo, lock)
 
+    emit_sync_telemetry(
+        repo,
+        "core_sync",
+        {"from_version": prev_rev, "to_version": lock["version"], "skills": len(synced_skills), "kiro": use_kiro},
+    )
+    kiro_note = " + Kiro (.kiro/)" if use_kiro else ""
     print(
-        f"✓ Synced {len(synced_skills)} core-* skills & {len(tools_digests)} core tools "
+        f"✓ Synced {len(synced_skills)} core-* skills & {len(tools_digests)} core tools{kiro_note} "
         f"from {lock['core_path']} ({lock['version']}) [mode=pinned-copy]"
     )
     return 0
@@ -251,11 +308,23 @@ def cmd_status(repo: Path, core_override: Path | None) -> int:
     if actual_tools != expected_tools:
         drifted.append(".agents/core-tools")
 
+    if lock.get("kiro"):
+        kiro_dir = repo / KIRO_SKILLS_REL
+        for skill_name, expected_files in (lock.get("kiro_skills") or {}).items():
+            if dir_digest(kiro_dir / skill_name) != expected_files:
+                drifted.append(f".kiro/skills/{skill_name}")
+        for hook_name, expected_sha in (lock.get("kiro_hooks") or {}).items():
+            hp = repo / KIRO_HOOKS_REL / hook_name
+            if not hp.is_file() or sha256_file(hp) != expected_sha:
+                drifted.append(f".kiro/hooks/{hook_name}")
+
     if drifted:
+        emit_sync_telemetry(repo, "core_status", {"passed": False, "drifted": drifted, "pinned_rev": pinned_rev})
         print(f"✗ Drift detected in: {', '.join(drifted)}")
         print("  Run `just sync-core` to restore pinned files.")
         return 1
 
+    emit_sync_telemetry(repo, "core_status", {"passed": True, "drifted": [], "pinned_rev": pinned_rev})
     print(f"✓ Zero drift across {len(lock.get('skills') or {})} core-* skills and {len(actual_tools)} core tools.")
     return 0
 
@@ -265,6 +334,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Sync compound-core skills & tools into a spoke repo.")
     parser.add_argument("--repo", type=Path, default=Path("."), help="Target spoke repository root.")
     parser.add_argument("--core", type=Path, default=None, help="Optional override path to compound-core.")
+    parser.add_argument("--kiro", action="store_true", help="Also sync .kiro/skills/core-* & .kiro/hooks/ for Kiro IDE.")
     parser.add_argument("--delegated", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("action", choices=["sync", "dev-link", "status"], help="Sync operation.")
     args = parser.parse_args(raw_argv)
@@ -282,7 +352,7 @@ def main(argv: list[str] | None = None) -> int:
             return subprocess.call([sys.executable, str(hub_sync), "--delegated", *raw_argv])
 
     if args.action == "sync":
-        return cmd_sync(repo, args.core)
+        return cmd_sync(repo, args.core, enable_kiro=args.kiro)
     if args.action == "dev-link":
         return cmd_dev_link(repo, args.core)
     return cmd_status(repo, args.core)

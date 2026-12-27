@@ -847,6 +847,99 @@ class CompoundCoreTests(unittest.TestCase):
             r_fix = subprocess.run([sys.executable, str(spoke_sync), "--repo", str(spoke), "sync"], env=env, capture_output=True, text=True)
             self.assertEqual(r_fix.returncode, 0, r_fix.stdout + r_fix.stderr)
 
+    def test_kiro_adapter_bootstrap_sync_and_drift(self) -> None:
+        """Tier-1 Kiro gate: verify --kiro installs .kiro/skills/core-* and .kiro/hooks/block-secrets.json and detects drift."""
+        with tempfile.TemporaryDirectory() as tmp:
+            kiro_spoke = Path(tmp) / "kiro-spoke"
+            subprocess.check_call([
+                sys.executable, str(CORE / "scripts/bootstrap_project.py"),
+                "--core", str(CORE), "--target", str(kiro_spoke), "--name", "Kiro Spoke", "--kiro",
+            ], stdout=subprocess.DEVNULL)
+
+            self.assertTrue((kiro_spoke / ".kiro/skills/core-spec-visual/SKILL.md").is_file())
+            self.assertTrue((kiro_spoke / ".kiro/skills/core-visual-inspect/SKILL.md").is_file())
+            hook_file = kiro_spoke / ".kiro/hooks/block-secrets.json"
+            self.assertTrue(hook_file.is_file())
+            hook_json = json.loads(hook_file.read_text(encoding="utf-8"))
+            self.assertEqual(hook_json["version"], "v1")
+            self.assertEqual(hook_json["hooks"][0]["trigger"], "PostFileSave")
+            self.assertIn(".agents/telemetry/", (kiro_spoke / ".gitignore").read_text(encoding="utf-8"))
+
+            lock = json.loads((kiro_spoke / ".agents/core.lock").read_text(encoding="utf-8"))
+            self.assertTrue(lock.get("kiro"))
+
+            # Zero drift initially
+            spoke_sync = kiro_spoke / ".agents/core-tools/scripts/sync_core.py"
+            r_ok = subprocess.run([sys.executable, str(spoke_sync), "--repo", str(kiro_spoke), "status"], capture_output=True, text=True)
+            self.assertEqual(r_ok.returncode, 0, r_ok.stdout + r_ok.stderr)
+
+            # Tamper with .kiro/skills -> status MUST catch drift
+            (kiro_spoke / ".kiro/skills/core-spec-visual/SKILL.md").write_text("TAMPERED", encoding="utf-8")
+            r_bad = subprocess.run([sys.executable, str(spoke_sync), "--repo", str(kiro_spoke), "status"], capture_output=True, text=True)
+            self.assertEqual(r_bad.returncode, 1)
+            self.assertIn(".kiro/skills/core-spec-visual", r_bad.stdout)
+
+            # Re-sync repairs .kiro/ automatically because kiro=true is persisted in core.lock
+            subprocess.check_call([sys.executable, str(spoke_sync), "--repo", str(kiro_spoke), "sync"], stdout=subprocess.DEVNULL)
+            r_fixed = subprocess.run([sys.executable, str(spoke_sync), "--repo", str(kiro_spoke), "status"], capture_output=True, text=True)
+            self.assertEqual(r_fixed.returncode, 0, r_fixed.stdout + r_fixed.stderr)
+
+    def test_behavioral_telemetry_jsonl_zero_pii_and_unified_digest(self) -> None:
+        """Verify gates, handoff, sync, and secret guard emit zero-PII events.jsonl merged into telemetry_digest.py."""
+        with tempfile.TemporaryDirectory() as tmp:
+            spoke = Path(tmp) / "tel-spoke"
+            subprocess.check_call([
+                sys.executable, str(CORE / "scripts/bootstrap_project.py"),
+                "--core", str(CORE), "--target", str(spoke), "--name", "Telemetry Spoke",
+            ], stdout=subprocess.DEVNULL)
+
+            # Run verify_alignment, verify_math, handoff_dsh, and block-secrets guard inside spoke
+            subprocess.run([
+                sys.executable, str(spoke / ".agents/core-tools/scripts/verify_alignment.py"), "--repo", str(spoke),
+            ], check=True, capture_output=True)
+            subprocess.run([
+                sys.executable, str(spoke / ".agents/core-tools/scripts/verify_math.py"), "docs",
+            ], cwd=spoke, check=True, capture_output=True)
+
+            spec = spoke / "docs/specs/001.md"
+            spec.write_text("# Spec 001\nSINGLE-THREADED\n", encoding="utf-8")
+            subprocess.run([
+                sys.executable, str(spoke / ".agents/core-tools/scripts/handoff_dsh.py"),
+                "--repo", str(spoke), "--spec", "docs/specs/001.md", "--allow-dirty",
+            ], check=True, capture_output=True)
+
+            # Trigger secret guard with synthetic token -> MUST log guard_trigger without leaking token
+            fake_tok = "sk-proj-" + "Z" * 28
+            subprocess.run(
+                ["bash", str(spoke / ".agents/core-tools/guards/block-secrets.sh")],
+                cwd=spoke,
+                input=json.dumps({"toolCall": {"name": "write_file", "args": {"Content": fake_tok}}}),
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+
+            events_file = spoke / ".agents/telemetry/events.jsonl"
+            self.assertTrue(events_file.is_file())
+            raw_jsonl = events_file.read_text(encoding="utf-8")
+            self.assertNotIn(fake_tok, raw_jsonl, "Blocked secret MUST NEVER appear in telemetry log!")
+            self.assertNotIn("/Users/", raw_jsonl, "Local /Users/ path MUST NEVER appear in telemetry log!")
+
+            # Unified telemetry_digest --json --save merges execution events and writes telemetry-summary.md
+            r_dig = subprocess.run([
+                sys.executable, str(spoke / ".agents/core-tools/scripts/telemetry_digest.py"),
+                "--repo", str(spoke), "--json", "--save",
+            ], capture_output=True, text=True)
+            self.assertEqual(r_dig.returncode, 0, r_dig.stderr)
+            rep = json.loads(r_dig.stdout)
+            ex = rep["execution"]
+            self.assertGreaterEqual(ex["gateRunsTotal"], 2)
+            self.assertGreaterEqual(ex["handoffsTotal"], 1)
+            self.assertGreaterEqual(ex["coreSyncs"], 1)
+            self.assertGreaterEqual(ex["guardTriggers"], 1)
+            self.assertIsNotNone(ex["oracleCatchRatio"])
+            self.assertTrue((spoke / "docs/alignment/telemetry-summary.md").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

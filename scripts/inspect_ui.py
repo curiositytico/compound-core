@@ -78,9 +78,31 @@ def main(argv: list[str] | None = None) -> int:
     if args.offline:
         cmd.append("--offline")
 
+    import time  # noqa: PLC0415
+
+    t0 = time.monotonic()
     env = os.environ.copy()
     env["COMPOUND_PLAYWRIGHT_DIR"] = str(pw_dir)
     proc = subprocess.run(cmd, env=env, check=False)
+    elapsed_ms = int((time.monotonic() - t0) * 1000)
+    try:
+        scripts_dir = Path(__file__).resolve().parent
+        if str(scripts_dir) not in sys.path:
+            sys.path.insert(0, str(scripts_dir))
+        from telemetry_log import emit_event  # noqa: PLC0415
+
+        emit_event(
+            repo,
+            "gate_run",
+            {
+                "gate": "inspect-ui",
+                "passed": proc.returncode == 0,
+                "duration_ms": elapsed_ms,
+                "crawl": not args.no_crawl,
+            },
+        )
+    except Exception:  # noqa: BLE001
+        pass
     return proc.returncode
 
 

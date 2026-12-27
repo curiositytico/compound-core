@@ -1,0 +1,60 @@
+{
+  "version": "2.2-mlp",
+  "round": 2,
+  "activeRevKey": "2:v1.10.0-r2",
+  "changelogDismissedFor": null,
+  "archivedRounds": [
+    {
+      "round": 1,
+      "revKey": "1:v1.10.0-draft-r1",
+      "archivedAt": "2026-12-26T00:15:00Z",
+      "comments": [
+        { "id": 1, "view": "L0_e0", "target": "Keystone K1", "text": "Complete full tool installation in just setup." },
+        { "id": 2, "view": "z_adapters", "target": "Kiro Adapter", "stamps": ["⚠ Flag Risk"], "text": "Include Tier-1 test for Kiro." },
+        { "id": 3, "view": "z_compound", "target": "Unified just telemetry", "stamps": ["? Explain Deeper"], "text": "What if we forget?" }
+      ],
+      "sketches": []
+    }
+  ],
+  "epIdx": 3,
+  "zoomId": null,
+  "decisions": {
+    "q1": {
+      "mode": "accepted",
+      "text": "Approve all 3 defaults so any fresh agent can go from GitHub URL to a verified project in 3 deterministic commands.",
+      "qText": "Lock these default behaviors for One-URL Agent Setup (`just setup`, `just bootstrap`, `just onboard`)?"
+    },
+    "q2": {
+      "mode": "accepted",
+      "text": "Store raw events locally in gitignored `.agents/telemetry/events.jsonl` and merge them into `just telemetry`.",
+      "qText": "Auto-log structured execution events to gitignored `.agents/telemetry/events.jsonl` and unify with map telemetry in `just telemetry`?"
+    },
+    "q3": {
+      "mode": "accepted",
+      "text": "Include `--kiro` adapter support in v1.10 (`sync_core.py` + `bootstrap_project.py`) so Kiro gets all 10 `core-*` skills and secret hooks natively.",
+      "qText": "Include native Kiro support (`.kiro/skills/` + `.kiro/hooks/`) in v1.10 alongside Antigravity and `dsh`?"
+    }
+  },
+  "reviewedKeystones": {
+    "k1": { "reviewed": true, "note": "" },
+    "k2": { "reviewed": true, "note": "" }
+  },
+  "likes": {
+    "Keystone K1: Non-Destructive Onboarding & Sensible Defaults": { "ts": "2026-12-26" },
+    "3 · Harness Parity > Google Antigravity (`.agents/hooks.json`)": { "ts": "2026-12-26" },
+    "3 · Harness Parity > DeepSeek Harness (`adapters/dsh/cordis.patch.yml`)": { "ts": "2026-12-26" }
+  },
+  "comments": [],
+  "nextCommentId": 4,
+  "sketchesByView": {},
+  "nextSketchId": 1,
+  "overallFeedbackMd": "### General Thoughts\n- Approved for v1.10.0 implementation.\n",
+  "telemetry": {
+    "sessionStartedAt": 1797969000000,
+    "dwellMsByView": { "L0_e0": 180000 },
+    "visitCountsByView": { "L0_e0": 2 },
+    "events": []
+  },
+  "lastSavedBy": "Maintainer",
+  "lastSavedAt": "2026-12-26T00:15:00+00:00"
+}

@@ -1,0 +1,387 @@
+{
+  "mapId": "v1-10-onboarding-telemetry",
+  "round": 2,
+  "revision": "v1.10.0-r2",
+  "changelog": [
+    "Pin #1: Updated `just setup` to run `just doctor --strict` so all required + Chromium UI tools are verified during installation",
+    "Pin #2: Added native `--kiro` adapter (`adapters/kiro/block-secrets.json`, `.kiro/skills/core-*`) + dedicated Tier-1 Kiro regression tests",
+    "Pin #3: Added automatic telemetry pulse on every `just verify-alignment` / `just check` run + `just telemetry --save` milestone snapshots"
+  ],
+  "kicker": "Alignment Checkpoint · v1.10.0 Design",
+  "title": "One-URL Agent Onboarding & v1 Behavioral Telemetry",
+  "rootLabel": "v1.10 Onboarding & Telemetry",
+  "mapFile": "docs/specs/001-agent-onboarding-and-telemetry.map.html",
+  "linkedMaps": [
+    { "label": "System Architecture", "href": "../architecture.html" },
+    { "label": "Workspace Atlas", "href": "../index.html" }
+  ],
+  "lanes": [
+    { "label": "AGENT ENTRY", "sub": "One-URL Setup & Defaults", "color": "var(--primary)" },
+    { "label": "TELEMETRY LAYER", "sub": "Zero-Effort Auto-Capture", "color": "var(--chart-2)" },
+    { "label": "HARNESS ADAPTERS", "sub": "AGY · dsh · Optional Kiro", "color": "var(--chart-3)" },
+    { "label": "STAGE 5 COMPOUND", "sub": "Unified Scorecard & Upgrades", "color": "var(--success)" }
+  ],
+  "questions": {
+    "q1": {
+      "id": "q1",
+      "ep": 0,
+      "shortTitle": "Onboarding Defaults",
+      "question": "Lock these default behaviors for One-URL Agent Setup (`just setup`, `just bootstrap`, `just onboard`)?",
+      "context": "When a user points a fresh agent at `https://github.com/curiositytico/compound-core`, the agent needs zero-guesswork defaults for where to clone the Hub, how to onboard existing repos safely, and how to handle missing optional tools.",
+      "extended": "Proposed defaults: (1) Hub clones to `~/projects/compound-core` if not already present, (2) `just setup` skips Playwright install gracefully if Node is missing (`doctor.py` warns instead of crashing non-UI projects), and (3) `just onboard` never overwrites existing `README.md`, `AGENTS.md`, `justfile`, or `.gitignore`.",
+      "recommendation": "Approve all 3 defaults so any fresh agent can go from GitHub URL to a verified project in 3 deterministic commands.",
+      "why": "Eliminates interactive guesswork while protecting existing repositories from destructive template overwrites."
+    },
+    "q2": {
+      "id": "q2",
+      "ep": 1,
+      "shortTitle": "v1 Telemetry Scope & Storage",
+      "question": "Auto-log structured execution events to gitignored `.agents/telemetry/events.jsonl` and unify with map telemetry in `just telemetry`?",
+      "context": "Currently `just telemetry` only reads visual map state (`docs/alignment/*.state.json`). Instrumenting `verify_alignment.py`, `verify_math.py`, `inspect_ui.py`, `handoff_dsh.py`, `sync_core.py`, and `block-secrets.sh` captures real coding & gate behavior automatically.",
+      "extended": "Keeping raw event logs in `.agents/telemetry/events.jsonl` (gitignored by default) prevents noisy commits on every `just check` run, while `just telemetry --save` can export a clean summary into `docs/alignment/` whenever you want to archive a milestone.",
+      "recommendation": "Store raw events locally in gitignored `.agents/telemetry/events.jsonl` and merge them into `just telemetry`.",
+      "why": "Zero commit noise, zero extra human effort, and full visibility into Oracle Catch Ratio, gate failures, and multi-agent bounce loops."
+    },
+    "q3": {
+      "id": "q3",
+      "ep": 2,
+      "shortTitle": "Native Kiro Adapter",
+      "question": "Include native Kiro support (`.kiro/skills/` + `.kiro/hooks/`) in v1.10 alongside Antigravity and `dsh`?",
+      "context": "`AGENTS.md` and `just` commands already work in Kiro out of the box, but Kiro discovers skills in `.kiro/skills/<name>/SKILL.md` and hooks in `.kiro/hooks/*.json` instead of `.agents/`.",
+      "extended": "Adding a `--kiro` flag (or auto-syncing `.kiro/skills/core-*` symlinks/copies when requested) is ~40 lines in `sync_core.py` + `adapters/kiro/` and keeps `compound-core` 100% portable across Antigravity, `dsh`, and Kiro.",
+      "recommendation": "Include `--kiro` adapter support in v1.10 (`sync_core.py` + `bootstrap_project.py`) so Kiro gets all 10 `core-*` skills and secret hooks natively.",
+      "why": "Validates the Rule-of-Two portability principle across a third harness with minimal maintenance cost."
+    }
+  },
+  "keystones": {
+    "k1": {
+      "id": "k1",
+      "ep": 0,
+      "title": "Non-Destructive Onboarding & Sensible Defaults",
+      "summary": "A fresh agent pointed only at the GitHub URL must be able to bootstrap a new project or onboard an existing repo without overwriting user files or stalling on missing optional tools.",
+      "why": "If onboarding fails on an existing repo or requires manual flag hunting, users revert to ad-hoc prompting.",
+      "breaks": "Silent overwrites of `README.md`/`justfile` or hard failures when Node/dsh aren't installed on a Python/Rust-only machine."
+    },
+    "k2": {
+      "id": "k2",
+      "ep": 1,
+      "title": "Zero-PII, Zero-Prompt, Zero-Secret Telemetry",
+      "summary": "Behavioral telemetry logs ONLY structured metadata (timestamp, event type, repo ID, harness, outcome, duration, error codes, counts) — never prompts, code diffs, emails, `/Users/` paths, or blocked secret strings.",
+      "why": "Telemetry must be safe to inspect, share, and compound across projects without ever leaking credentials or private source code.",
+      "breaks": "Logging raw CLI arguments or blocked secret payloads would turn `.agents/telemetry/` into a security liability."
+    }
+  },
+  "episodes": [
+    {
+      "id": "e1_entry",
+      "short": "1 · One-URL Entry",
+      "title": "Step 1 · Point Any Agent at GitHub URL → Deterministic Setup & Onboarding",
+      "driver": "Fresh Agent + `README.md` / `just setup` / `bootstrap_project.py`",
+      "badge": "3 Commands · Safe Defaults",
+      "color": "var(--primary)",
+      "lane": 0,
+      "nodeTitle": "1 · One-URL Entry",
+      "nodeSub": "Setup + Onboard",
+      "teach": "Add a crisp **Agent Entry Protocol** at the top of `README.md` and `AGENTS.md`: clone `curiositytico/compound-core` (default `~/projects/compound-core`), run `just setup`, then run `just bootstrap` (greenfield) or `just onboard` (existing repo) with safe defaults.",
+      "io": {
+        "input": "User gives any agent the GitHub URL + target goal",
+        "transform": "`just setup` → `just bootstrap` or `just onboard`",
+        "output": "Ready spoke repo with `core-*` skills, `just check`, X-Ray & Architecture Map",
+        "humanReview": "Verify defaults (`Q1`) and non-destructive onboarding invariant (`K1`)"
+      },
+      "labTitle": "GITHUB URL → READY SPOKE REPO",
+      "labSteps": [
+        { "label": "GitHub URL", "sub": "Clone Hub", "color": "var(--primary)" },
+        { "label": "just setup", "sub": "Doctor + Gate", "color": "var(--chart-2)" },
+        { "label": "bootstrap/onboard", "sub": "Green Spoke ✓", "color": "var(--success)" }
+      ],
+      "questionId": "q1",
+      "keystoneId": "k1",
+      "zoomId": "z_entry"
+    },
+    {
+      "id": "e2_signals",
+      "short": "2 · Auto Signals",
+      "title": "Step 2 · Zero-Effort Behavioral Telemetry Across Every Gate & Handoff",
+      "driver": "Instrumented `scripts/*.py` → `.agents/telemetry/events.jsonl`",
+      "badge": "Auto-Captured · No Bloat",
+      "color": "var(--chart-2)",
+      "lane": 1,
+      "nodeTitle": "2 · Auto Signals",
+      "nodeSub": "events.jsonl",
+      "teach": "Instrument existing `just` gates (`verify_alignment.py`, `verify_math.py`, `inspect_ui.py`, `handoff_dsh.py`, `sync_core.py`, `block-secrets.sh`) to append tiny structured events automatically — zero extra human clicks.",
+      "io": {
+        "input": "Normal `just check`, `inspect-ui`, `handoff-dsh`, `sync-core` runs",
+        "transform": "Lightweight `telemetry_log.py` helper appends 1 JSON line",
+        "output": "`.agents/telemetry/events.jsonl` (gitignored, zero PII/secrets)",
+        "humanReview": "Approve v1 signal scope (`Q2`) & strict zero-secret logging rule (`K2`)"
+      },
+      "labTitle": "EVERY GATE RUN → STRUCTURED SIGNAL",
+      "labSteps": [
+        { "label": "Gate / Handoff", "sub": "Normal Work", "color": "var(--chart-2)" },
+        { "label": "events.jsonl", "sub": "Metadata Only", "color": "var(--primary)" },
+        { "label": "Zero Noise", "sub": "Gitignored ✓", "color": "var(--success)" }
+      ],
+      "questionId": "q2",
+      "keystoneId": "k2",
+      "zoomId": "z_signals"
+    },
+    {
+      "id": "e3_adapters",
+      "short": "3 · Harness Parity",
+      "title": "Step 3 · Thin Adapters Across Antigravity, dsh & Optional Kiro",
+      "driver": "[[aaif|AAIF]] Core (~90%) + Thin Adapters (~10%)",
+      "badge": "Zero Lock-In",
+      "color": "var(--chart-3)",
+      "lane": 2,
+      "nodeTitle": "3 · Harness Parity",
+      "nodeSub": "AGY · dsh · Kiro",
+      "teach": "`AGENTS.md`, `justfile`, and `scripts/` already work across Antigravity, `dsh`, and Kiro. Adding an optional `--kiro` adapter wires `.kiro/skills/core-*` and `.kiro/hooks/` cleanly without duplicating skill source files.",
+      "io": {
+        "input": "10 universal `skills/*/SKILL.md` + `guards/block-secrets.sh`",
+        "transform": "`sync_core.py` syncs `.agents/` (+ optional `.kiro/`)",
+        "output": "Identical skills, gates, and telemetry regardless of IDE/CLI",
+        "humanReview": "Decide whether to include native Kiro adapter in v1.10 (`Q3`)"
+      },
+      "labTitle": "ONE CORE → THREE HARNESSES",
+      "labSteps": [
+        { "label": "Core Skills", "sub": "Single Source", "color": "var(--primary)" },
+        { "label": "sync_core", "sub": "AGY/dsh/Kiro", "color": "var(--chart-3)" },
+        { "label": "Same Telemetry", "sub": "Comparable ✓", "color": "var(--success)" }
+      ],
+      "questionId": "q3",
+      "zoomId": "z_adapters"
+    },
+    {
+      "id": "e4_compound",
+      "short": "4 · Compound Loop",
+      "title": "Step 4 · Unified `just telemetry` → Stage 5 Compounding Upgrades",
+      "driver": "`telemetry_digest.py` + `core-compound-reflect`",
+      "badge": "Human + AI Data",
+      "color": "var(--success)",
+      "lane": 3,
+      "nodeTitle": "4 · Compound Loop",
+      "nodeSub": "Oracle Ratio + Hub v+1",
+      "teach": "`just telemetry` merges **Human Alignment Signals** (`docs/alignment/*.state.json`) with **Machine Execution Signals** (`.agents/telemetry/events.jsonl`) to surface **Oracle Catch Ratio**, top gate failures, bounce loops, and harness comparison.",
+      "io": {
+        "input": "Map state (`docs/alignment/`) + execution log (`events.jsonl`)",
+        "transform": "`telemetry_digest.py` computes unified Stage-5 scorecard",
+        "output": "Actionable upgrades via [[two-bucket|Two-Bucket Filter]] → `compound-core v+1`",
+        "humanReview": "Review unified scorecard before promoting fixes to `compound-core`"
+      },
+      "labTitle": "HUMAN + MACHINE DATA → BETTER HARNESS",
+      "labSteps": [
+        { "label": "Map + JSONL", "sub": "Dual Signals", "color": "var(--chart-2)" },
+        { "label": "just telemetry", "sub": "Scorecard", "color": "var(--primary)" },
+        { "label": "Hub v+1", "sub": "sync-core ✓", "color": "var(--success)" }
+      ],
+      "labLoop": { "fromIdx": 2, "toIdx": 0, "label": "Compounding Cycle", "color": "var(--success)" },
+      "zoomId": "z_compound"
+    }
+  ],
+  "returnLoops": [
+    { "fromEp": 3, "toEp": 0, "label": "Each Project Upgrades Hub", "color": "var(--success)" }
+  ],
+  "views": {
+    "z_entry": {
+      "id": "z_entry",
+      "mapFile": "docs/specs/001-agent-onboarding-and-telemetry.map.html",
+      "parent": null,
+      "epIdx": 0,
+      "label": "1 · One-URL Entry",
+      "title": "One-URL Agent Entry & Onboarding Defaults",
+      "subtitle": "How a brand-new agent goes from GitHub URL to a verified spoke repo.",
+      "cards": [
+        {
+          "id": "c_entry_proto",
+          "title": "Agent Entry Protocol (`README.md` + `AGENTS.md`)",
+          "tag": "Zero Guesswork",
+          "color": "var(--primary)",
+          "kind": "leaf",
+          "body": "A 3-step deterministic block at the top of `README.md` so any agent pointed at the GitHub URL knows the exact setup commands.",
+          "detail": {
+            "what": "Explicitly specifies: (1) default Hub clone path `~/projects/compound-core`, (2) `just setup` (or `just doctor && just check`), and (3) `just bootstrap` vs `just onboard`.",
+            "why": "Agents pointed at a repo URL otherwise spend turns reading multiple docs or guessing paths.",
+            "how": "User simply says: `Read https://github.com/curiositytico/compound-core and onboard this project.`"
+          }
+        },
+        {
+          "id": "c_onboard_safe",
+          "title": "Non-Destructive `--onboard` (`bootstrap_project.py`)",
+          "tag": "Existing Repos",
+          "color": "var(--success)",
+          "kind": "leaf",
+          "body": "Preserves existing `README.md`, `AGENTS.md`, `justfile`, `.agents/hooks.json`, and `.gitignore` rules while wiring `.agents/core.lock` and visual maps.",
+          "detail": {
+            "what": "Appends `.agents/worktrees/` and `.agents/telemetry/` to `.gitignore` if absent, syncs `core-*` skills, and builds `docs/harness-xray.html` + `docs/architecture.html`.",
+            "why": "Onboarding an active codebase must never clobber existing documentation or build scripts.",
+            "how": "Run `just onboard ~/projects/<existing-repo>` (name defaults to folder name)."
+          }
+        },
+        {
+          "id": "c_graceful_setup",
+          "title": "Graceful `just setup` & `doctor.py` Defaults",
+          "tag": "Cross-Platform",
+          "color": "var(--chart-2)",
+          "kind": "leaf",
+          "body": "Installs `playwright-core` when Node is present, warns cleanly when optional tools (`dsh` or Node) are absent, and still passes non-UI Tier-1 gates.",
+          "detail": {
+            "what": "Ensures Python/Rust/Go projects without frontend UIs still onboard smoothly without failing on missing Node packages.",
+            "why": "Keeps the base layer thin and usable on minimal dev containers or CI runners.",
+            "how": "Run `just setup` once on the Hub; run `just doctor --strict` only when Chromium UI audits are required."
+          }
+        }
+      ]
+    },
+    "z_signals": {
+      "id": "z_signals",
+      "mapFile": "docs/specs/001-agent-onboarding-and-telemetry.map.html",
+      "parent": null,
+      "epIdx": 1,
+      "label": "2 · Auto Signals",
+      "title": "v1 Behavioral Telemetry Signals (`.agents/telemetry/events.jsonl`)",
+      "subtitle": "Four signal families captured automatically with zero manual logging.",
+      "cards": [
+        {
+          "id": "c_sig_gates",
+          "title": "Gate & Oracle Runs (`gate_run`)",
+          "tag": "Auto-Captured",
+          "color": "var(--chart-2)",
+          "kind": "leaf",
+          "body": "Records `verify_alignment.py`, `verify_math.py`, and `inspect_ui.py` outcome, duration (`ms`), and exact error codes (`STALE_HTML`, `deadControls`, etc.).",
+          "detail": {
+            "what": "Emits 1 compact JSON line per deterministic gate execution.",
+            "why": "Reveals which checks catch real defects most often and where agents stall before passing `just check`.",
+            "how": "Captured automatically inside existing scripts whenever `--repo` is run."
+          }
+        },
+        {
+          "id": "c_sig_handoff",
+          "title": "Handoff & Bounce Loops (`handoff_run`)",
+          "tag": "Multi-Agent",
+          "color": "var(--chart-3)",
+          "kind": "leaf",
+          "body": "Tracks lane (`subagent`, `dsh-auto`, `dsh-web`), mode (`build` vs `audit-return`), loop count (`1..3` or `hard_stop`), and diff footprint.",
+          "detail": {
+            "what": "Logs file count and line delta (never file contents) alongside loop number in `handoff_dsh.py`.",
+            "why": "Lets you compare 1-pass success rates across harnesses and see whether Frozen Interface Seams reduce bounce loops.",
+            "how": "Captured automatically on every `just handoff-dsh` invocation."
+          }
+        },
+        {
+          "id": "c_sig_steer",
+          "title": "Human Steering & Comprehension (`docs/alignment/`)",
+          "tag": "Already Live",
+          "color": "var(--primary)",
+          "kind": "leaf",
+          "body": "Tracks `Rounds-to-Lock`, `?` recommendation `accepted` vs `override` rate, pins/shapes, dwell time, revisit loops, and glossary hotspots.",
+          "detail": {
+            "what": "Saved automatically by `just maps` into `docs/alignment/*.state.json` and aggregated by `telemetry_digest.py`.",
+            "why": "High override or glossary lookup rates show exactly where specs or agent defaults are misaligned with you.",
+            "how": "Already active — v1.10 merges these directly with `events.jsonl`."
+          }
+        },
+        {
+          "id": "c_sig_hygiene",
+          "title": "Compounding & Guard Triggers (`core_sync` · `guard_trigger`)",
+          "tag": "Hygiene + Security",
+          "color": "var(--success)",
+          "kind": "leaf",
+          "body": "Logs `sync_core.py` version upgrades, `core-status` drift detections, and `block-secrets.sh` denial counts (without logging secret text).",
+          "detail": {
+            "what": "Tracks Hub adoption across spokes and how often guards prevent accidental secret leaks or local skill drift.",
+            "why": "Measures whether Two-Bucket compounding is holding cleanly across projects.",
+            "how": "Appended by `sync_core.py` and `block-secrets.sh` with strict metadata-only schema."
+          }
+        }
+      ]
+    },
+    "z_adapters": {
+      "id": "z_adapters",
+      "mapFile": "docs/specs/001-agent-onboarding-and-telemetry.map.html",
+      "parent": null,
+      "epIdx": 2,
+      "label": "3 · Harness Parity",
+      "title": "Harness Adapters: Antigravity, dsh & Optional Kiro",
+      "subtitle": "Keep 90% portable; isolate harness quirks into thin adapters.",
+      "cards": [
+        {
+          "id": "c_ad_agy",
+          "title": "Google Antigravity (`.agents/hooks.json`)",
+          "tag": "Active",
+          "color": "var(--primary)",
+          "kind": "leaf",
+          "body": "Discovers root/nested `AGENTS.md`, `.agents/skills/core-*`, and `PreToolUse` secret guard natively.",
+          "detail": {
+            "what": "Uses standard `.agents/` layout plus thin `hooks.json`.",
+            "why": "Supports both interactive chat and fresh-subagent Lane A verification.",
+            "how": "Wired automatically by `bootstrap_project.py`."
+          }
+        },
+        {
+          "id": "c_ad_dsh",
+          "title": "DeepSeek Harness (`adapters/dsh/cordis.patch.yml`)",
+          "tag": "Active",
+          "color": "var(--chart-3)",
+          "kind": "leaf",
+          "body": "Reads `AGENTS.md` + `.agents/skills/core-*` (strict YAML enforced by `test_core.py`) and runs headless Seatbelt via `just handoff-dsh --auto`.",
+          "detail": {
+            "what": "Validated on every `just check` via `just smoke-dsh-patch`.",
+            "why": "Enables autonomous Lane B builds and cross-model adversarial audits.",
+            "how": "Ready out of the box whenever `dsh` is installed."
+          }
+        },
+        {
+          "id": "c_ad_kiro",
+          "title": "Kiro Adapter (`--kiro` · `.kiro/skills/` + `.kiro/hooks/`)",
+          "tag": "Proposed in Q3",
+          "color": "var(--warning)",
+          "kind": "leaf",
+          "body": "Kiro reads `AGENTS.md` natively; `--kiro` adds `.kiro/skills/core-*` links and `.kiro/hooks/block-secrets.json` for full native parity.",
+          "detail": {
+            "what": "Optional thin adapter in `adapters/kiro/` + `sync_core.py --kiro`.",
+            "why": "Lets you switch any project between Antigravity, `dsh`, and Kiro without maintaining separate skill copies.",
+            "how": "Approve `Q3` to include `--kiro` in v1.10."
+          }
+        }
+      ]
+    },
+    "z_compound": {
+      "id": "z_compound",
+      "mapFile": "docs/specs/001-agent-onboarding-and-telemetry.map.html",
+      "parent": null,
+      "epIdx": 3,
+      "label": "4 · Compound Loop",
+      "title": "Stage 5 Compounding: Unified Scorecard & Next Steps",
+      "subtitle": "How collected behavioral data turns into concrete Hub upgrades.",
+      "cards": [
+        {
+          "id": "c_comp_scorecard",
+          "title": "Unified `just telemetry` Scorecard",
+          "tag": "Human + Machine",
+          "color": "var(--success)",
+          "kind": "leaf",
+          "body": "Combines `docs/alignment/*.state.json` + `.agents/telemetry/events.jsonl` into one Markdown/JSON report with **Oracle Catch Ratio**.",
+          "detail": {
+            "what": "Shows pass/fail rates per gate, avg bounce loops per harness, Rounds-to-Lock, override rate, and glossary hotspots side-by-side.",
+            "why": "Gives `core-compound-reflect` objective evidence instead of guesswork when deciding what to fix in `compound-core`.",
+            "how": "Run `just telemetry` (or `just telemetry --json`) in any spoke or workspace."
+          }
+        },
+        {
+          "id": "c_comp_steps",
+          "title": "v1.10 Build Sequence (After Your Sign-Off)",
+          "tag": "3 Clean Steps",
+          "color": "var(--primary)",
+          "kind": "leaf",
+          "body": "1) Add `telemetry_log.py` + instrument 5 core scripts, 2) Add One-URL Agent Protocol + defaults (+ `--kiro` if `Q3` approved), 3) Add Tier-1 tests + push `v1.10.0`.",
+          "detail": {
+            "what": "All zero-dep Python 3 stdlib, verified by `tests/test_core.py`, `just verify-alignment --strict`, and isolated `/tmp` clone tests.",
+            "why": "Keeps `compound-core` clean, fast, and regression-free.",
+            "how": "Resolve `Q1–Q3` and `K1–K2` on this map, then let me execute."
+          }
+        }
+      ]
+    }
+  }
+}

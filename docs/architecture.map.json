@@ -1,7 +1,7 @@
 {
   "mapId": "compound-core-architecture",
   "round": 2,
-  "revision": "v1.9.0-r2",
+  "revision": "v1.10.0-r2",
   "changelog": [
     "Public-release hardening (`v1.9.0`): standalone self-contained links, `just setup` & `just doctor`, portable `~/...` & offline CI `core.lock`, localhost Origin/Host/dotfile server guards, and MIT license",
     "Promoted 2-layer Playwright Visual Inspector (`visual-inspector/` + `just inspect-ui`) and Steering Telemetry Scorecard (`scripts/telemetry_digest.py` + `just telemetry`)",
@@ -102,6 +102,16 @@
       "reviewer": "Maintainer",
       "decision": "Archive turn-by-turn browser co-solving UI experiments (`archive/ui-experiments-2026-12/`) and keep visual maps strictly as high-leverage stage checkpoints, paired with a fast 5-Point Chat Brief, Playwright Visual Inspector, `--onboard`, and `just telemetry`.",
       "fix": "Added `scripts/telemetry_digest.py`, `bootstrap_project.py --onboard`, single-pass `sync_core.py` self-delegation, 5-Point Alignment Brief & 3 Visual Hygiene Laws in `core-spec-visual`, and 14 Tier-1 test suites."
+    },
+    "h5": {
+      "id": "h5",
+      "ep": 4,
+      "title": "One-URL Agent Entry, v1 Execution Telemetry & Native Kiro Parity",
+      "version": "v1.10.0",
+      "date": "2026-12-26",
+      "reviewer": "Maintainer",
+      "decision": "Make any fresh agent productive from the GitHub URL alone (`just setup` + `just bootstrap`/`onboard`), auto-capture zero-PII gate/handoff/guard events in `.agents/telemetry/events.jsonl` surfaced by `just check` + `just telemetry`, and support `--kiro` alongside Antigravity and `dsh`.",
+      "fix": "Added `scripts/telemetry_log.py`, `adapters/kiro/block-secrets.json`, `--kiro` in `sync_core.py`/`bootstrap_project.py`, unified `telemetry_digest.py` (`--save` + Oracle Catch Ratio), One-URL Agent Entry Protocol, and 18 Tier-1 test suites."
     }
   },
   "episodes": [

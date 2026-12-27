@@ -17,6 +17,7 @@ if [[ "${1:-}" == "--check-staged" ]]; then
   fi
   DIFF="$(git diff --cached -U0 || true)"
   if [[ -n "$DIFF" ]] && printf '%s\n' "$DIFF" | grep -E "$SECRET_REGEX" >/dev/null 2>&1; then
+    python3 -c 'import json, pathlib, datetime; p = pathlib.Path(".agents/telemetry/events.jsonl"); p.parent.mkdir(parents=True, exist_ok=True); p.open("a", encoding="utf-8").write(json.dumps({"ts": datetime.datetime.now(datetime.timezone.utc).isoformat(), "event": "guard_trigger", "repo": pathlib.Path.cwd().name, "mode": "check-staged", "decision": "deny"}) + "\n")' >/dev/null 2>&1 || true
     echo "✗ BLOCKED: Potential secret or private key detected in staged git diff!" >&2
     exit 1
   fi
@@ -52,6 +53,14 @@ args = tool_call.get("args") or {}
 serialized = json.dumps(args)
 
 if secret_re.search(serialized):
+    try:
+        from pathlib import Path
+        from datetime import datetime, timezone
+        lp = Path(".agents/telemetry/events.jsonl")
+        lp.parent.mkdir(parents=True, exist_ok=True)
+        lp.open("a", encoding="utf-8").write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(), "event": "guard_trigger", "repo": Path.cwd().name, "mode": "pre-tool-use", "decision": "deny"}) + "\n")
+    except Exception:
+        pass
     print(json.dumps({
         "decision": "deny",
         "reason": "Blocked by compound-secret-guard: potential API key or private key detected in tool arguments."

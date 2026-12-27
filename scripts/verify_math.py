@@ -25,6 +25,7 @@ import math
 import operator
 import re
 import sys
+import time
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -349,6 +350,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", dest="as_json", help="Output structured JSON diagnostics.")
     args = parser.parse_args(argv)
 
+    t0 = time.monotonic()
     targets = collect_targets(args.paths)
     findings: list[dict] = []
     checks: list[str] = []
@@ -361,6 +363,28 @@ def main(argv: list[str] | None = None) -> int:
             audit_csv(t, findings, checks)
         elif ext == ".xlsx":
             audit_xlsx(t, findings, checks)
+
+    elapsed_ms = int((time.monotonic() - t0) * 1000)
+    try:
+        scripts_dir = Path(__file__).resolve().parent
+        if str(scripts_dir) not in sys.path:
+            sys.path.insert(0, str(scripts_dir))
+        from telemetry_log import emit_event  # noqa: PLC0415
+
+        emit_event(
+            Path.cwd(),
+            "gate_run",
+            {
+                "gate": "verify-math",
+                "passed": len(findings) == 0,
+                "duration_ms": elapsed_ms,
+                "files_scanned": len(targets),
+                "checks_count": len(checks),
+                "codes": sorted({f["kind"] for f in findings}),
+            },
+        )
+    except Exception:  # noqa: BLE001
+        pass
 
     if args.as_json:
         print(json.dumps({

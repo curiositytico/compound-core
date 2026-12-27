@@ -16,23 +16,26 @@ A practical, step-by-step guide to building enterprise-quality **Software (Track
 
 1. **Clone `compound-core` and run one-time environment setup:**
    ```bash
-   git clone https://github.com/curiositytico/compound-core.git ~/work/compound-core
-   cd ~/work/compound-core
+   git clone https://github.com/curiositytico/compound-core.git ~/projects/compound-core
+   cd ~/projects/compound-core
    just setup
    ```
-   `just setup` installs `playwright-core` inside `visual-inspector/` (for headless Chromium UI checks), runs `just doctor` to verify `python3`, `git`, `just`, `node`, Chrome/Chromium, and optional `dsh`, and runs the full `just check` Tier-1 gate.
+   `just setup` installs `playwright-core` inside `visual-inspector/` (for headless Chromium UI checks), runs `just doctor --strict` to verify `python3`, `git`, `just`, `node`, Chrome/Chromium (plus optional `dsh`), and runs the full `just check` Tier-1 gate.
 
 2. **Bootstrap a greenfield repo OR onboard an existing repo:**
    ```bash
-   cd ~/work/compound-core
+   cd ~/projects/compound-core
 
    # Option A — Brand-new project:
-   just bootstrap ~/work/<my-project> <my-project>
+   just bootstrap ~/projects/<my-project> <my-project>
 
    # Option B — Existing Git repository (preserves existing README.md, AGENTS.md, justfile & .gitignore):
-   just onboard ~/work/<existing-repo>
+   just onboard ~/projects/<existing-repo>
+
+   # Optional: pass `--kiro` to also sync `.kiro/skills/core-*` & `.kiro/hooks/` for Kiro IDE:
+   just onboard ~/projects/<existing-repo> "" --kiro
    ```
-   Bootstrap initializes Git (`main`), ignores `.agents/worktrees/`, pins `.agents/core.lock` (using a privacy-safe `~/...` path), copies all 10 `core-*` skills + zero-dependency tools, creates a lean `AGENTS.md` and `justfile` (or preserves existing ones in `onboard` mode), wires `.agents/hooks.json`, and builds `docs/harness-xray.html` (plus `docs/architecture.html` when onboarding existing code).
+   Bootstrap initializes Git (`main`), ignores `.agents/worktrees/` and `.agents/telemetry/`, pins `.agents/core.lock` (using a privacy-safe `~/...` path), copies all 10 `core-*` skills + zero-dependency tools, creates a lean `AGENTS.md` and `justfile` (or preserves existing ones in `onboard` mode), wires `.agents/hooks.json`, and builds `docs/harness-xray.html` (plus `docs/architecture.html` when onboarding existing code).
 
 3. **Add your project folder in the Antigravity App (and/or DeepSeek Harness):**
    - Open the left sidebar (`◫`) → **Projects** → **New Project (`+`)** → **Add Folder** → select `~/work/<my-project>`.

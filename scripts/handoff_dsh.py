@@ -168,6 +168,29 @@ def main(argv: list[str] | None = None) -> int:
     print("# Non-interactive Seatbelt shortcut (Antigravity -> dsh directly, no human copy-paste):")
     print(f"just handoff-dsh {shlex.quote(spec_rel)} --auto")
 
+    lane = "dsh-auto" if args.auto else ("dsh-headless" if args.run else "dsh-manual")
+    diff_files = 0
+    try:
+        diff_stat = subprocess.check_output(
+            ["git", "-C", str(repo), "status", "--porcelain"], stderr=subprocess.DEVNULL, text=True
+        ).strip()
+        diff_files = len(diff_stat.splitlines()) if diff_stat else 0
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        scripts_dir = Path(__file__).resolve().parent
+        if str(scripts_dir) not in sys.path:
+            sys.path.insert(0, str(scripts_dir))
+        from telemetry_log import emit_event  # noqa: PLC0415
+
+        emit_event(
+            repo,
+            "handoff_run",
+            {"lane": lane, "mode": args.mode, "loop": args.loop, "dirty_files": diff_files},
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
     if args.run:
         if shutil.which("dsh") is None:
             print("\n✗ Cannot execute --run: `dsh` binary not found on PATH.", file=sys.stderr)

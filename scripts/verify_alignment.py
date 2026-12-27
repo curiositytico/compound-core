@@ -25,6 +25,7 @@ import importlib.util
 import json
 import re
 import sys
+import time
 from pathlib import Path
 
 PAYLOAD_RE = re.compile(r"const INJECTED_PAYLOAD = (\{.*?\});\s*\n", re.DOTALL)
@@ -326,20 +327,46 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", dest="as_json", help="Emit structured JSON diagnostics.")
     args = parser.parse_args(argv)
 
+    t0 = time.monotonic()
     repo = args.repo.resolve()
     core_root = find_core_root(repo, args.core)
     findings, checks = verify_repo(repo, core_root, strict=args.strict, spec_path=args.spec)
+    elapsed_ms = int((time.monotonic() - t0) * 1000)
+
+    mode = "strict" if (args.strict or args.spec) else "freshness"
+    event_count = 0
+    try:
+        scripts_dir = Path(__file__).resolve().parent
+        if str(scripts_dir) not in sys.path:
+            sys.path.insert(0, str(scripts_dir))
+        from telemetry_log import emit_event, load_events  # noqa: PLC0415
+
+        emit_event(
+            repo,
+            "gate_run",
+            {
+                "gate": "verify-alignment",
+                "mode": mode,
+                "passed": len(findings) == 0,
+                "duration_ms": elapsed_ms,
+                "codes": sorted({f["code"] for f in findings}),
+                "checks_count": len(checks),
+            },
+        )
+        event_count = len(load_events(repo))
+    except Exception:  # noqa: BLE001
+        pass
 
     if args.as_json:
         print(json.dumps({"passed": len(findings) == 0, "checks": checks, "findings": findings}, indent=2))
     else:
-        mode = "strict" if (args.strict or args.spec) else "freshness"
         if findings:
             print(f"✗ Alignment gate ({mode}) FAILED ({len(findings)} issue(s)):", file=sys.stderr)
             for f in findings:
                 print(f"  - [{f['code']}] {f['file']} — {f['detail']}", file=sys.stderr)
         else:
-            print(f"✓ Alignment gate ({mode}) PASSED ({len(checks)} check(s) verified)")
+            pulse = f" · telemetry: {event_count} event(s) (run `just telemetry`)" if event_count else ""
+            print(f"✓ Alignment gate ({mode}) PASSED ({len(checks)} check(s) verified){pulse}")
 
     return 1 if findings else 0
 

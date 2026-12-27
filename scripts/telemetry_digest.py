@@ -281,6 +281,55 @@ def analyze_repo(repo: Path) -> dict:
             "100% map convergence with low steering friction — pair with `dsh` Trajectory View and check your Tier-1 Oracle Catch Ratio."
         )
 
+    # Load machine execution telemetry (.agents/telemetry/events.jsonl)
+    exec_events: list[dict] = []
+    try:
+        scripts_dir = Path(__file__).resolve().parent
+        if str(scripts_dir) not in sys.path:
+            sys.path.insert(0, str(scripts_dir))
+        from telemetry_log import load_events  # noqa: PLC0415
+
+        exec_events = load_events(repo)
+    except Exception:  # noqa: BLE001
+        exec_events = []
+
+    gate_runs = [e for e in exec_events if e.get("event") == "gate_run"]
+    gate_passes = sum(1 for e in gate_runs if e.get("passed"))
+    gate_fails = len(gate_runs) - gate_passes
+    by_gate: dict[str, dict[str, int]] = {}
+    error_codes: dict[str, int] = {}
+    for g in gate_runs:
+        gname = str(g.get("gate") or "unknown")
+        bucket = by_gate.setdefault(gname, {"pass": 0, "fail": 0})
+        if g.get("passed"):
+            bucket["pass"] += 1
+        else:
+            bucket["fail"] += 1
+        for code in g.get("codes") or []:
+            c = str(code)
+            error_codes[c] = error_codes.get(c, 0) + 1
+
+    handoffs = [e for e in exec_events if e.get("event") == "handoff_run"]
+    handoff_lanes: dict[str, int] = {}
+    loop_vals: list[int] = []
+    hard_stops = 0
+    for h in handoffs:
+        ln = str(h.get("lane") or "unknown")
+        handoff_lanes[ln] = handoff_lanes.get(ln, 0) + 1
+        lp = int(h.get("loop") or 1)
+        loop_vals.append(lp)
+        if lp > 3:
+            hard_stops += 1
+
+    core_syncs = sum(1 for e in exec_events if e.get("event") == "core_sync")
+    drift_incidents = sum(1 for e in exec_events if e.get("event") == "core_status" and not e.get("passed"))
+    guard_triggers = sum(1 for e in exec_events if e.get("event") == "guard_trigger")
+
+    auto_catches = gate_fails + guard_triggers
+    human_catches = open_pins + archived_pins + open_shapes + archived_shapes
+    total_catches = auto_catches + human_catches
+    oracle_catch_ratio = round(auto_catches / total_catches, 3) if total_catches else None
+
     return {
         "repo": repo.name,
         "repoPath": str(repo),
@@ -321,6 +370,22 @@ def analyze_repo(repo: Path) -> dict:
             "glossaryHotspots": dict(sorted_glossary),
             "topDwellViews": [{"view": k, "dwellSec": v} for k, v in top_views],
         },
+        "execution": {
+            "eventsTotal": len(exec_events),
+            "gateRunsTotal": len(gate_runs),
+            "gatePassCount": gate_passes,
+            "gateFailCount": gate_fails,
+            "byGate": by_gate,
+            "topErrorCodes": dict(sorted(error_codes.items(), key=lambda kv: (-kv[1], kv[0]))),
+            "handoffsTotal": len(handoffs),
+            "handoffLanes": handoff_lanes,
+            "avgBounceLoop": round(sum(loop_vals) / len(loop_vals), 2) if loop_vals else 0.0,
+            "hardStops": hard_stops,
+            "coreSyncs": core_syncs,
+            "driftIncidents": drift_incidents,
+            "guardTriggers": guard_triggers,
+            "oracleCatchRatio": oracle_catch_ratio,
+        },
         "maps": per_map,
         "recommendations": recs,
     }
@@ -357,6 +422,11 @@ def format_markdown(report: dict) -> str:
     gloss = ", ".join(f"`{k}` ({v})" for k, v in att["glossaryHotspots"].items()) or "none"
     stamps = ", ".join(f"{k} ({v})" for k, v in fb["stamps"].items()) or "none"
     override_pct = f"{round(dec['overrideRate'] * 100)}%" if dec["questionsResolved"] else "0%"
+    ex = report.get("execution") or {}
+    err_codes = ", ".join(f"`{k}` ({v})" for k, v in (ex.get("topErrorCodes") or {}).items()) or "none"
+    lanes = ", ".join(f"`{k}` ({v})" for k, v in (ex.get("handoffLanes") or {}).items()) or "none"
+    ocr = ex.get("oracleCatchRatio")
+    ocr_str = f"{round(ocr * 100)}% automated Tier-1" if ocr is not None else "n/a (0 catches logged)"
 
     lines = [
         f"## Alignment & Steering Telemetry — `{report['repo']}`",
@@ -373,6 +443,10 @@ def format_markdown(report: dict) -> str:
         f"({fb['openShapes']} open, {fb['archivedShapes']} archived) · Stamps: {stamps}",
         f"- **Attention & Friction:** `{att['totalDwellSec']}s` cumulative dwell · `{att['totalEvents']}` events · "
         f"`{att['revisitLoops']}` revisit loop(s) · Glossary hotspots: {gloss}",
+        f"- **Execution & Gates (`.agents/telemetry/`):** `{ex.get('gateRunsTotal', 0)}` gate run(s) "
+        f"(`{ex.get('gatePassCount', 0)}` pass, `{ex.get('gateFailCount', 0)}` fail) · Error codes: {err_codes}",
+        f"- **Handoffs & Hygiene:** `{ex.get('handoffsTotal', 0)}` handoff(s) (lanes: {lanes} · avg loop `{ex.get('avgBounceLoop', 0.0)}`) · "
+        f"`{ex.get('coreSyncs', 0)}` sync(s) · `{ex.get('driftIncidents', 0)}` drift · `{ex.get('guardTriggers', 0)}` guard block(s) · **Oracle Catch Ratio:** {ocr_str}",
         "",
         "### Stage-5 Compounding Signals",
     ]
@@ -386,11 +460,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", type=Path, default=Path("."), help="Repository root to analyze.")
     parser.add_argument("--workspace", type=Path, default=None, help="Optional workspace directory containing multiple repos.")
     parser.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON scorecard.")
+    parser.add_argument("--save", action="store_true", help="Save Markdown snapshot to docs/alignment/telemetry-summary.md.")
     parser.add_argument("--out", type=Path, default=None, help="Optional file path to save the scorecard (.json or .md).")
     args = parser.parse_args(argv)
 
-    report = merge_workspace(args.workspace.resolve()) if args.workspace else analyze_repo(args.repo.resolve())
+    repo_res = args.repo.resolve()
+    report = merge_workspace(args.workspace.resolve()) if args.workspace else analyze_repo(repo_res)
     rendered = json.dumps(report, indent=2) + "\n" if args.as_json else format_markdown(report)
+
+    if args.save:
+        snap = (args.workspace.resolve() if args.workspace else repo_res) / "docs/alignment/telemetry-summary.md"
+        snap.parent.mkdir(parents=True, exist_ok=True)
+        snap.write_text(format_markdown(report), encoding="utf-8")
 
     if args.out:
         out_path = args.out.resolve()

@@ -10,30 +10,39 @@ The shared, tool-portable **Harness Hub** powering the 5-stage Compound Producti
 
 ---
 
-## Fresh Checkout & First-Project Quickstart
+## One-URL Agent Entry Protocol & Quickstart
+
+> **Pointing a fresh AI agent (Antigravity, `dsh`, or Kiro) at this repository?**
+> Give it `https://github.com/curiositytico/compound-core` and tell it whether to **create** a new project or **onboard** an existing one. The agent follows these 3 deterministic steps with safe defaults:
+> 1. Clone into `~/projects/compound-core` (if not already present) and run `just setup` (installs `playwright-core`, verifies all tools via `just doctor --strict`, and runs `just check`).
+> 2. Run `just bootstrap ~/projects/<name> <name>` (new repo) **or** `just onboard ~/projects/<repo>` (existing repo — preserves existing `README.md`, `AGENTS.md`, `justfile`, and `.gitignore`). Add `--kiro` if using Kiro IDE.
+> 3. Open the spoke repo, verify `just check` exits `0`, and present a **5-Point Alignment Brief** before mutating code.
 
 ### Prerequisites
 - **Required:** `python3` (`>= 3.10`), `git`, and [`just`](https://github.com/casey/just) (`brew install just`)
-- **UI Gate (Recommended):** `node` (`>= 18`), `npm`, and Google Chrome / Chromium (powers `just inspect-ui`)
+- **Full-Experience UI Gate:** `node` (`>= 18`), `npm`, and Google Chrome / Chromium (powers `just inspect-ui`)
 - **Optional Second Harness:** `DeepSeek Harness.app` / `dsh` CLI (unlocks headless Lane B & Web Lane C; Lane A subagents run natively inside Antigravity)
 
 ### 1. Clone & Setup `compound-core`
 ```bash
-git clone https://github.com/curiositytico/compound-core.git ~/work/compound-core
-cd ~/work/compound-core
+git clone https://github.com/curiositytico/compound-core.git ~/projects/compound-core
+cd ~/projects/compound-core
 just setup
 ```
-`just setup` installs `playwright-core` inside `visual-inspector/`, runs `just doctor`, and executes the full `just check` Tier-1 verification suite.
+`just setup` installs `playwright-core` inside `visual-inspector/`, verifies all required + UI-gate tools via `just doctor --strict`, and executes the full `just check` Tier-1 verification suite.
 
 ### 2. Create or Onboard Your First Project
 ```bash
 # Option A — Create a brand-new greenfield project (~5s):
-just bootstrap ~/work/my-first-project my-first-project
+just bootstrap ~/projects/my-first-project my-first-project
 
 # Option B — Safely onboard an existing Git repository (preserves existing README.md, AGENTS.md, justfile & .gitignore):
-just onboard ~/work/existing-repo
+just onboard ~/projects/existing-repo
+
+# Add `--kiro` to either command to also sync `.kiro/skills/core-*` & `.kiro/hooks/` for Kiro IDE:
+just onboard ~/projects/existing-repo "" --kiro
 ```
-Then open `~/work/my-first-project` (or `~/work/existing-repo`) as your workspace in **Google Antigravity** and/or **DeepSeek Harness** and run `just check`.
+Then open `~/projects/my-first-project` (or `~/projects/existing-repo`) as your workspace in **Google Antigravity**, **DeepSeek Harness**, or **Kiro**, and run `just check`.
 
 ---
 

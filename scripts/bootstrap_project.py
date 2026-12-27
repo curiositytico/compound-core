@@ -31,8 +31,9 @@ def render_template(src: Path, dst: Path, project_name: str) -> None:
 def ensure_worktree_gitignore(gitignore: Path) -> None:
     if not gitignore.exists():
         gitignore.write_text(
-            "# dsh parallel worktrees (MUST NEVER be staged)\n"
-            ".agents/worktrees/\n\n"
+            "# dsh parallel worktrees & local behavioral telemetry (MUST NEVER be staged)\n"
+            ".agents/worktrees/\n"
+            ".agents/telemetry/\n\n"
             "# Build & OS hygiene\n"
             "__pycache__/\n*.pyc\n.DS_Store\ntarget/\nnode_modules/\n",
             encoding="utf-8",
@@ -40,10 +41,17 @@ def ensure_worktree_gitignore(gitignore: Path) -> None:
         return
 
     existing = gitignore.read_text(encoding="utf-8")
+    additions: list[str] = []
     if ".agents/worktrees" not in existing:
+        additions.append(".agents/worktrees/")
+    if ".agents/telemetry" not in existing:
+        additions.append(".agents/telemetry/")
+    if additions:
         sep = "" if existing.endswith("\n") or not existing else "\n"
         gitignore.write_text(
-            f"{existing}{sep}\n# dsh parallel worktrees (MUST NEVER be staged)\n.agents/worktrees/\n",
+            f"{existing}{sep}\n# dsh parallel worktrees & local behavioral telemetry (MUST NEVER be staged)\n"
+            + "\n".join(additions)
+            + "\n",
             encoding="utf-8",
         )
 
@@ -54,6 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--target", required=True, type=Path, help="Target directory for the repository.")
     parser.add_argument("--name", default="", help="Human-readable project name (defaults to folder name in --onboard mode).")
     parser.add_argument("--onboard", action="store_true", help="Non-destructively onboard an existing folder/Git repository.")
+    parser.add_argument("--kiro", action="store_true", help="Also wire native Kiro adapter (.kiro/skills/core-* & .kiro/hooks/).")
     parser.add_argument("--no-git", action="store_true", help="Skip git init.")
     args = parser.parse_args(argv)
 
@@ -76,7 +85,11 @@ def main(argv: list[str] | None = None) -> int:
     lock_file = target / ".agents/core.lock"
     lock_file.parent.mkdir(parents=True, exist_ok=True)
     lock_file.write_text(
-        json.dumps({"core_path": portable_core, "mode": "pinned-copy", "version": "pending-sync"}, indent=2) + "\n",
+        json.dumps(
+            {"core_path": portable_core, "mode": "pinned-copy", "version": "pending-sync", "kiro": bool(args.kiro)},
+            indent=2,
+        )
+        + "\n",
         encoding="utf-8",
     )
 
@@ -108,13 +121,16 @@ def main(argv: list[str] | None = None) -> int:
         (target / "docs/adr/.gitkeep").write_text("", encoding="utf-8")
 
     # 4. Sync pinned core skills & tools
-    subprocess.check_call([
+    sync_cmd = [
         sys.executable,
         str(core / "scripts/sync_core.py"),
         "--repo", str(target),
         "--core", str(core),
-        "sync",
-    ])
+    ]
+    if args.kiro:
+        sync_cmd.append("--kiro")
+    sync_cmd.append("sync")
+    subprocess.check_call(sync_cmd)
 
     # 5. Build live Repo Harness X-Ray (+ deterministic Living Architecture Map when onboarding existing code)
     subprocess.check_call([
@@ -134,6 +150,14 @@ def main(argv: list[str] | None = None) -> int:
     # 6. Initialize Git repository if not already inside one
     if not args.no_git and not (target / ".git").exists():
         subprocess.check_call(["git", "init", "-b", "main", str(target)], stdout=subprocess.DEVNULL)
+
+    try:
+        sys.path.insert(0, str(core / "scripts"))
+        from telemetry_log import emit_event  # noqa: PLC0415
+
+        emit_event(target, "project_init", {"mode": "onboard" if args.onboard else "bootstrap", "kiro": bool(args.kiro)})
+    except Exception:  # noqa: BLE001
+        pass
 
     verb = "Onboarded existing repo" if args.onboard else "Bootstrapped"
     print(f"✓ {verb} '{project_name}' at {target}")

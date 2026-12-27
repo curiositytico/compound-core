@@ -2,6 +2,12 @@
 
 You are working inside **`compound-core`**, the shared Hub repository synced into downstream spoke projects via `.agents/core.lock` and `just sync-core`. For full JSON map schemas, alignment state contracts, and harness quirks, read `docs/AGENT_GUIDE.md` on demand.
 
+## One-URL Agent Entry Protocol (If User Pointed You Here From Scratch)
+
+1. Ensure this Hub is cloned (default `~/projects/compound-core`) and run `just setup` (installs `playwright-core`, checks tools via `just doctor --strict`, runs `just check`).
+2. To create a new project: `just bootstrap ~/projects/<name> <name>` (add `--kiro` for Kiro IDE).
+3. To onboard an existing repo non-destructively: `just onboard ~/projects/<repo>` (preserves existing `README.md`, `AGENTS.md`, `justfile`, `.gitignore`). Then switch to that spoke repo and run `just check`.
+
 ## Deterministic Tier-1 Commands
 
 - `just setup` — First-time checkout setup (`npm ci` inside `visual-inspector/`, `just doctor`, and `just check`).

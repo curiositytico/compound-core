@@ -4,13 +4,13 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 default:
     @just --list
 
-# First-time setup after a fresh git clone (installs playwright-core if needed, checks tools, and runs Tier-1 gate)
+# First-time setup after a fresh git clone (installs playwright-core, checks ALL tools strictly, and runs Tier-1 gate)
 setup:
     @if [ ! -d visual-inspector/node_modules/playwright-core ]; then \
         echo "→ Installing visual-inspector dependencies (playwright-core)..."; \
         (cd visual-inspector && npm ci); \
     fi
-    just doctor
+    just doctor --strict
     just check
 
 # Verify environment prerequisites (Python, git, just, Node/Playwright/Chrome, and optional dsh)
@@ -75,10 +75,10 @@ index root=".":
 maps port="4173" open_path="" root=".":
     python3 scripts/map_server.py --root "{{root}}" --port "{{port}}" --open "{{open_path}}"
 
-# Day-0 bootstrap a new spoke repository pinned to this compound-core
-bootstrap target_dir project_name:
-    python3 scripts/bootstrap_project.py --core . --target "{{target_dir}}" --name "{{project_name}}"
+# Day-0 bootstrap a new spoke repository pinned to this compound-core (pass '--kiro' for Kiro IDE parity)
+bootstrap target_dir project_name *args:
+    python3 scripts/bootstrap_project.py --core . --target "{{target_dir}}" --name "{{project_name}}" {{args}}
 
 # Safely onboard an existing folder or Git repository without overwriting README.md, AGENTS.md, or justfile
-onboard target_dir project_name="":
-    python3 scripts/bootstrap_project.py --core . --target "{{target_dir}}" --name "{{project_name}}" --onboard
+onboard target_dir project_name="" *args:
+    python3 scripts/bootstrap_project.py --core . --target "{{target_dir}}" --name "{{project_name}}" --onboard {{args}}
