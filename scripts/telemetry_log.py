@@ -7,7 +7,7 @@ during normal `just` gate, handoff, sync, and guard executions.
 Privacy & Security Invariant (K2):
   - Logs ONLY structured metadata (timestamp, event, repo name, outcome,
     duration_ms, error codes, counts, harness/lane, version).
-  - NEVER logs prompts, file contents, diffs, emails, `/Users/` paths, or secrets.
+  - NEVER logs prompts, file contents, diffs, emails, home paths, or secrets.
   - Fails silently (best-effort) so telemetry never blocks a Tier-1 gate.
 """
 
@@ -19,12 +19,13 @@ from pathlib import Path
 
 TELEMETRY_REL = Path(".agents/telemetry/events.jsonl")
 MAX_LOG_BYTES = 2_000_000
+HOME_STR = str(Path.home())
 
 
 def sanitize_value(val):
     if isinstance(val, str):
         # Strip any accidental local home path prefix
-        if "/Users/" in val:
+        if HOME_STR and HOME_STR in val:
             return "<redacted-path>"
         return val[:160]
     if isinstance(val, list):
