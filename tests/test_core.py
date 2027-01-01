@@ -471,6 +471,20 @@ class CompoundCoreTests(unittest.TestCase):
             all_cards = [c for v in diff_data["views"].values() for c in v["cards"]]
             self.assertTrue(any(expected_token in (c.get("detail") or {}).get("diff", "") for c in all_cards))
 
+            # Run build_arch on a non-standard layout repo (tools/ + docs/ only, no src/) -> MUST NOT fail with empty episodes
+            custom_repo = Path(tmp) / "custom-layout"
+            (custom_repo / "tools").mkdir(parents=True)
+            (custom_repo / "tools/cli.py").write_text('"""CLI helper."""\nprint("ok")\n', encoding="utf-8")
+            (custom_repo / "docs").mkdir()
+            (custom_repo / "docs/guide.md").write_text("# Guide\n", encoding="utf-8")
+            r_custom_arch = subprocess.run([
+                sys.executable, str(CORE / "scripts/build_arch.py"),
+                "--repo", str(custom_repo), "--core", str(CORE),
+                "--out", str(custom_repo / "docs/architecture.html"),
+            ], capture_output=True, text=True)
+            self.assertEqual(r_custom_arch.returncode, 0, r_custom_arch.stderr)
+            self.assertTrue((custom_repo / "docs/architecture.html").is_file())
+
             # Run build_arch against compound-core and verify no orphan keystones (every keystone attached to an episode/card!)
             out_arch_json = Path(tmp) / "arch.json"
             r_arch = subprocess.run([

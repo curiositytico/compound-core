@@ -25,12 +25,17 @@ MODULE_DIRS = [
     ("crates", "Application · Rust Crates", "var(--primary)", 0),
     ("src", "Application · Source", "var(--primary)", 0),
     ("web", "Application · Web UI", "var(--primary)", 0),
+    ("apps", "Application · Apps", "var(--primary)", 0),
+    ("packages", "Application · Packages", "var(--primary)", 0),
+    ("tools", "Core Tooling · Tools", "var(--success)", 0),
+    ("installers", "Installers & Setup", "var(--chart-2)", 2),
     ("scripts", "Core Tooling · Scripts", "var(--success)", 0),
     ("engine", "Visual Engine", "var(--chart-2)", 1),
     ("skills", "Portable AAIF Skills", "var(--primary)", 1),
     ("guards", "Deterministic Guards", "var(--error)", 2),
     ("templates", "Bootstrap Templates", "var(--chart-2)", 2),
     ("adapters", "Thin Harness Adapters", "var(--chart-3)", 2),
+    ("docs", "Documentation & Specs", "var(--chart-2)", 1),
     ("tests", "Automated Test Suite", "var(--warning)", 3),
 ]
 
@@ -113,6 +118,66 @@ def scan_architecture(repo: Path, out_html: Path | None) -> dict:
                 "lane": lane,
                 "total_lines": total_lines,
                 "files": files,
+            })
+
+    # Fallback 1: auto-discover top-level non-hidden directories on custom-layout repos
+    if not modules:
+        known_skip = skip | {"archive", "inspection-report", "sources raw"}
+        for child in sorted(repo.iterdir()):
+            if not child.is_dir() or child.name.startswith(".") or child.name in known_skip:
+                continue
+            files = []
+            total_lines = 0
+            for p in sorted(child.rglob("*")):
+                if any(part in skip for part in p.parts) or not p.is_file() or p.name.startswith(".") or p.suffix == ".pyc":
+                    continue
+                try:
+                    lc = len(p.read_text(encoding="utf-8", errors="replace").splitlines())
+                except Exception:  # noqa: BLE001
+                    lc = 0
+                total_lines += lc
+                files.append({
+                    "path": p.relative_to(repo).as_posix(),
+                    "name": p.name,
+                    "lines": lc,
+                    "doc": extract_first_doc(p),
+                })
+            if files:
+                modules.append({
+                    "key": child.name,
+                    "label": f"Workspace · {child.name}",
+                    "color": "var(--primary)",
+                    "lane": 0,
+                    "total_lines": total_lines,
+                    "files": files,
+                })
+
+    # Fallback 2: root-only repo with top-level files
+    if not modules:
+        root_files = []
+        total_lines = 0
+        for p in sorted(repo.iterdir()):
+            if not p.is_file() or p.name.startswith(".") or p.suffix == ".pyc":
+                continue
+            try:
+                lc = len(p.read_text(encoding="utf-8", errors="replace").splitlines())
+            except Exception:  # noqa: BLE001
+                lc = 0
+            total_lines += lc
+            root_files.append({
+                "path": p.name,
+                "name": p.name,
+                "lines": lc,
+                "doc": extract_first_doc(p),
+            })
+        if root_files:
+            modules.append({
+                "key": "root",
+                "label": "Workspace Root Files",
+                "color": "var(--primary)",
+                "lane": 0,
+                "total_lines": total_lines,
+                "files": root_files,
             })
 
     out_dir = out_html.parent if out_html else (repo / "docs")
